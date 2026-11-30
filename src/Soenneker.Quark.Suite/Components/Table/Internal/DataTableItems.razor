@@ -333,10 +333,24 @@
         if (ParentKey is not null && LoadData is not null) throw new ArgumentException("ParentKey requires a local record collection.");
         if (RowKey is null) throw new ArgumentException("RowKey is required.");
         if (LoadData is not null) { _filtered = _remoteItems; Owner.UpdateDataStatus(_remoteCount, _page, PageSize, VisibleRowKeys()); return; }
-        if (Items.Select(RowKey).Distinct().Count() != Items.Count) throw new ArgumentException("Row keys must be unique.");
-        var matches = FilterEvaluator.Compile<TItem>(State.Filters, _fields, (item, key) => _columnMap[key].Value(item));
-        IEnumerable<TItem> query = Items.Where(item => matches(item) &&
-            (string.IsNullOrWhiteSpace(State.Search) || Columns.Any(c => (Convert.ToString(c.Value(item), Text.Culture) ?? "").Contains(State.Search, StringComparison.OrdinalIgnoreCase))));
+        var rowKeys = new HashSet<string>(Items.Count, StringComparer.Ordinal);
+        foreach (var item in Items)
+            if (!rowKeys.Add(RowKey(item))) throw new ArgumentException("Row keys must be unique.");
+
+        IEnumerable<TItem> query = Items;
+        if (State.Filters.Rules.Count != 0 || State.Filters.Groups.Count != 0)
+            query = query.Where(FilterEvaluator.Compile<TItem>(State.Filters, _fields, (item, key) => _columnMap[key].Value(item)));
+        if (!string.IsNullOrWhiteSpace(State.Search))
+        {
+            string search = State.Search;
+            var culture = Text.Culture;
+            query = query.Where(item =>
+            {
+                for (int i = 0; i < Columns.Count; i++)
+                    if (Convert.ToString(Columns[i].Value(item), culture)?.Contains(search, StringComparison.OrdinalIgnoreCase) == true) return true;
+                return false;
+            });
+        }
         IOrderedEnumerable<TItem>? ordered = null;
         foreach (var sort in State.Sorts)
         {
@@ -396,8 +410,14 @@
 
     private async Task Navigate(string key, string pressed)
     {
-        var keys = VisibleRowKeys().ToList();
-        int index = keys.IndexOf(key);
+        var keys = VisibleRowKeys();
+        int index = -1;
+        for (int i = 0; i < keys.Count; i++)
+        {
+            if (keys[i] != key) continue;
+            index = i;
+            break;
+        }
         if (pressed == "ArrowRight" && Expansion(key) == "false" || pressed == "ArrowLeft" && Expansion(key) == "true")
         {
             await ToggleBranch(key);

@@ -4,7 +4,8 @@ using System.Globalization;
 namespace Soenneker.Quark;
 public sealed class QuarkLocalizer : IQuarkLocalizer
 {
-    private readonly Dictionary<string, Dictionary<string, string>> _translations = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, Dictionary<string, string>>? _translations;
+    private Dictionary<string, string>[] _activeTranslations = [];
     private static readonly Dictionary<string, string> English = new()
     {
         ["ChooseMonth"]="Choose the Month", ["ChooseYear"]="Choose the Year", ["WeekNumber"]="Week Number", ["Hour"]="Hour", ["Minute"]="Minute", ["DateRangePresets"]="Date range presets",
@@ -38,14 +39,31 @@ public sealed class QuarkLocalizer : IQuarkLocalizer
     {
         get
         {
-            for (var culture = Culture; !string.IsNullOrEmpty(culture.Name); culture = culture.Parent)
-                if (_translations.TryGetValue(culture.Name, out var values) && values.TryGetValue(key, out var value)) return value;
+            foreach (var translations in _activeTranslations)
+                if (translations.TryGetValue(key, out var value)) return value;
             return English.TryGetValue(key, out var fallback) ? fallback : key;
         }
     }
     /// <summary>Changes UI culture and notifies subscribed components.</summary>
-    public void SetCulture(CultureInfo culture) { Culture = culture ?? throw new ArgumentNullException(nameof(culture)); Changed?.Invoke(); }
+    public void SetCulture(CultureInfo culture) { Culture = culture ?? throw new ArgumentNullException(nameof(culture)); RefreshTranslations(); }
     /// <summary>Copies overrides for a culture. Parent cultures are used when a regional translation is missing.</summary>
     public void SetTranslations(string culture, IReadOnlyDictionary<string, string> values)
-    { _translations[culture] = new Dictionary<string, string>(values); Changed?.Invoke(); }
+    {
+        _translations ??= new(StringComparer.OrdinalIgnoreCase);
+        _translations[culture] = new Dictionary<string, string>(values);
+        RefreshTranslations();
+    }
+
+    private void RefreshTranslations()
+    {
+        List<Dictionary<string, string>>? active = null;
+        if (_translations is not null)
+        {
+            for (var culture = Culture; !string.IsNullOrEmpty(culture.Name); culture = culture.Parent)
+                if (_translations.TryGetValue(culture.Name, out var values))
+                    (active ??= []).Add(values);
+        }
+        _activeTranslations = active?.ToArray() ?? [];
+        Changed?.Invoke();
+    }
 }

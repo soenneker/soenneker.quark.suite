@@ -12,16 +12,23 @@ public static class SchedulerLayout
             Math.Clamp((TimeZoneInfo.ConvertTime(e.Start, zone).DateTime - midnight).TotalMinutes, 0, 1440),
             Math.Clamp((TimeZoneInfo.ConvertTime(e.End ?? e.Start, zone).DateTime - midnight).TotalMinutes, 0, 1440), 0, 1))
             .Where(p => p.Event.End is null ? SchedulerDates.LocalDate(p.Event.Start, zone) == day : p.Event.End > p.Event.Start).OrderBy(p => p.StartMinute).ThenByDescending(p => p.EndMinute).ToArray();
-        var result = new List<SchedulerEventPlacement>();
-        var group = new List<SchedulerEventPlacement>();
+        if (placements.Length == 0) return placements;
+        int groupStart = 0;
         var active = new PriorityQueue<int, double>();
         var available = new PriorityQueue<int, int>();
         int columns = 0;
         double groupEnd = -1;
-        void Flush() { foreach (var item in group) result.Add(item with { ColumnCount = columns }); group.Clear(); active.Clear(); available.Clear(); columns = 0; groupEnd = -1; }
-        foreach (var placement in placements)
+        for (int i = 0; i < placements.Length; i++)
         {
-            if (placement.StartMinute >= groupEnd) Flush();
+            var placement = placements[i];
+            if (placement.StartMinute >= groupEnd)
+            {
+                SetColumnCounts(i);
+                active.Clear();
+                available.Clear();
+                groupStart = i;
+                columns = 0;
+            }
             // Preserve a visible hit target across DST folds and for very short events.
             var end = Math.Max(placement.StartMinute + 30, placement.EndMinute);
             while (active.TryPeek(out var released, out var finish) && finish <= placement.StartMinute)
@@ -31,9 +38,18 @@ public static class SchedulerLayout
             }
             var column = available.Count == 0 ? columns++ : available.Dequeue();
             active.Enqueue(column, end);
-            group.Add(placement with { Column = column, EndMinute = end });
+            if (column != 0 || end != placement.EndMinute)
+                placements[i] = placement with { Column = column, EndMinute = end };
             groupEnd = Math.Max(groupEnd, end);
         }
-        Flush(); return result;
+        SetColumnCounts(placements.Length);
+        return placements;
+
+        void SetColumnCounts(int endIndex)
+        {
+            if (columns <= 1) return;
+            for (int i = groupStart; i < endIndex; i++)
+                placements[i] = placements[i] with { ColumnCount = columns };
+        }
     }
 }

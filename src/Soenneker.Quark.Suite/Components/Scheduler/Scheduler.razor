@@ -6,6 +6,7 @@
 @using System.Linq
 @using System.Globalization
 @using System.Threading
+@{ var bookingIndex = BookingMode && Events.Count > 32 ? new SchedulerBookingIndex(Events) : null; }
 <div @ref="_interactionRoot" @attributes="@(WorkflowAttributes("scheduler", "@container min-w-0 overflow-hidden rounded-xl border bg-background text-foreground shadow-sm"))" aria-busy="@(_busy ? "true" : "false")">
     <div data-booking="@(BookingMode ? "true" : "false")" class="grid min-w-0 grid-cols-1 sm:data-[booking=true]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,.85fr)] lg:data-[booking=false]:grid-cols-[280px_minmax(0,1fr)]">
         @if (BookingMode)
@@ -75,7 +76,7 @@
                 @foreach (var day in CalendarDays())
                 {
                     @if (BookingMode && day.Month != CalendarMonth.Month) { <span></span> continue; }
-                    <button type="button" disabled="@(BookingMode && (day < today || !AvailableStarts(day).Any()))" class="@CalendarDayClass(day, today) disabled:bg-transparent disabled:text-muted-foreground" aria-label="@day.ToString("D", Text.Culture)" aria-pressed="@(day == Date ? "true" : "false")" aria-current="@(day == today ? "date" : null)" @onclick="() => SelectDate(day)">
+                    <button type="button" disabled="@(BookingMode && (day < today || !AvailableStarts(day, bookingIndex).Any()))" class="@CalendarDayClass(day, today) disabled:bg-transparent disabled:text-muted-foreground" aria-label="@day.ToString("D", Text.Culture)" aria-pressed="@(day == Date ? "true" : "false")" aria-current="@(day == today ? "date" : null)" @onclick="() => SelectDate(day)">
                         @day.Day
                         @if (!BookingMode && DayEvents(day).Any()) { <span class="absolute bottom-1 size-1 rounded-full bg-current" aria-hidden="true"></span> }
                     </button>
@@ -92,7 +93,7 @@
             <section class="flex min-w-0 flex-col items-stretch gap-3 p-4 lg:p-5" aria-label="Available times">
                 <strong class="flex min-h-9 items-center text-base font-semibold" aria-live="polite">@Date.ToString("ddd, MMM d", Text.Culture)</strong>
                 @{
-                    var available = AvailableStarts(Date).ToList();
+                    var available = AvailableStarts(Date, bookingIndex).ToList();
                     var anchorTime = TimeZoneInfo.ConvertTime(SelectedStart ?? DateTimeOffset.UtcNow, TimeZone).TimeOfDay;
                     DateTimeOffset? anchor = FullDayBooking && available.Count > 0
                         ? available.MinBy(start => (TimeZoneInfo.ConvertTime(start, TimeZone).TimeOfDay - anchorTime).Duration())
@@ -367,7 +368,7 @@
         }
     }
 
-    private IEnumerable<DateTimeOffset> AvailableStarts(DateOnly day)
+    private IEnumerable<DateTimeOffset> AvailableStarts(DateOnly day, SchedulerBookingIndex? index = null)
     {
         var now = DateTimeOffset.UtcNow;
         int first = FullDayBooking ? 0 : 9 * 60;
@@ -376,9 +377,19 @@
         {
             var local = day.ToDateTime(TimeOnly.MinValue).AddMinutes(minute);
             if (SchedulerDates.ToInstant(local, TimeZone) is { } start && start > now &&
-                !Events.Any(item => item.Intersects(start, start.Add(BookingDuration))))
+                !HasBookingConflict(start, index))
                 yield return start;
         }
+    }
+
+    private bool HasBookingConflict(DateTimeOffset start, SchedulerBookingIndex? index)
+    {
+        if (Events.Count == 0) return false;
+        var end = start.Add(BookingDuration);
+        if (index is not null) return index.Intersects(start, end);
+        for (int i = 0; i < Events.Count; i++)
+            if (Events[i].Intersects(start, end)) return true;
+        return false;
     }
 
     [Parameter] public bool ReadOnly { get; set; }

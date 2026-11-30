@@ -1,12 +1,20 @@
 @namespace Soenneker.Quark
 
+@{
+    var membership = SelectionMembership.ForRepeatedLookup(Value, Options.Count);
+    var availableOptions = new List<SelectOption>();
+    var selectedOptions = new List<SelectOption>();
+    foreach (var option in Options)
+        (membership.Contains(option.Value) ? selectedOptions : availableOptions).Add(option);
+}
+
 <div class="flex flex-wrap items-center gap-2">
-    <ListBox Label="@AvailableLabel" Options="@Pane(false)" Multiple @bind-Value="_available" />
+    <ListBox Label="@AvailableLabel" Options="@availableOptions" Multiple @bind-Value="_available" />
     <div class="flex flex-col gap-1">
         <button type="button" disabled="@(_available.Count == 0)" @onclick="() => Move(true)">@AddLabel</button>
         <button type="button" disabled="@(_selected.Count == 0)" @onclick="() => Move(false)">@RemoveLabel</button>
     </div>
-    <ListBox Label="@SelectedLabel" Options="@Pane(true)" Multiple @bind-Value="_selected" />
+    <ListBox Label="@SelectedLabel" Options="@selectedOptions" Multiple @bind-Value="_selected" />
 </div>
 
 @code {
@@ -18,12 +26,12 @@
     [Parameter] public string AddLabel { get; set; } = "Add →";
     [Parameter] public string RemoveLabel { get; set; } = "← Remove";
     private IReadOnlyList<string> _available = [], _selected = [];
-    private SelectOption[] Pane(bool selected) => Options.Where(o => Value.Contains(o.Value) == selected).ToArray();
 
     private Task Move(bool add)
     {
-        var highlighted = add ? _available : _selected;
-        var keys = Pane(!add).Where(o => !o.Disabled && highlighted.Contains(o.Value)).Select(o => o.Value);
+        var highlighted = SelectionMembership.ForRepeatedLookup(add ? _available : _selected, Options.Count);
+        var membership = SelectionMembership.ForRepeatedLookup(Value, Options.Count);
+        var keys = Options.Where(o => !o.Disabled && highlighted.Contains(o.Value) && membership.Contains(o.Value) != add).Select(o => o.Value);
         var next = (add ? Value.Union(keys) : Value.Except(keys)).ToArray();
         _available = _selected = [];
         return ValueChanged.InvokeAsync(next);

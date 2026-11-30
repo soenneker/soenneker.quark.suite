@@ -80,7 +80,7 @@
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _resolveCancellation;
     private readonly Dictionary<string, SelectOption> _labels = [];
-    private List<SelectOption> _items = [];
+    private readonly OrderedDictionary<string, SelectOption> _items = new(StringComparer.Ordinal);
     private Validation? _registeredValidation;
     private string? _search, _continuation;
     private bool _open, _loading, _error, _failedAppend, _resolveError, IsDisposed;
@@ -88,7 +88,7 @@
     private bool _hasLoaded, _selectionChanged;
     private IQuarkLocalizer Text => Services.GetService<IQuarkLocalizer>() ?? (_fallback ??= new());
     private QuarkLocalizer? _fallback;
-    private IEnumerable<SelectOption> Options => LoadOptions is null ? Choices.Where(o => string.IsNullOrWhiteSpace(_search) || OptionNavigation.Matches(o.Label, o.Value, _search)) : _items;
+    private IEnumerable<SelectOption> Options => LoadOptions is null ? Choices.Where(o => string.IsNullOrWhiteSpace(_search) || OptionNavigation.Matches(o.Label, o.Value, _search)) : _items.Values;
     private SelectOption[] _choiceSnapshot = [];
     private string[] _valueSnapshot = [];
     private string[] _encodedValues = [];
@@ -109,7 +109,7 @@
         }
     }
     private static string EncodeValue(string value) => "option:" + value;
-    private string LabelFor(string value) => Choices.FirstOrDefault(o => o.Value == value)?.Label ?? _items.FirstOrDefault(o => o.Value == value)?.Label ?? (_labels.TryGetValue(value, out var option) ? option.Label : value);
+    private string LabelFor(string value) => Choices.FirstOrDefault(o => o.Value == value)?.Label ?? _items.GetValueOrDefault(value)?.Label ?? (_labels.TryGetValue(value, out var option) ? option.Label : value);
     private string DisplayValue => Value is null ? "" : LabelFor(Value);
     private void ReportError(Exception exception, string operation) => Services.GetService<ILogger<SearchableSelect>>()?.LogWarning(exception, "SearchableSelect failed to {Operation}", operation);
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -221,9 +221,14 @@
             if (debounce) await Task.Delay(Math.Clamp(DebounceMilliseconds, 0, 10000), cancellation.Token);
             var result = await LoadOptions(new(query, token, Math.Clamp(PageSize, 1, 1000)), cancellation.Token);
             if (version != _version || cancellation.IsCancellationRequested || IsDisposed) return;
-            var combined = append ? _items.Concat(result.Items) : result.Items;
-            _items = combined.DistinctBy(o => o.Value).ToList();
-            foreach (var option in result.Items) _labels[option.Value] = option;
+            // Snapshot only the incoming page so a failing provider collection cannot partially append it.
+            var page = result.Items as SelectOption[] ?? result.Items.ToArray();
+            foreach (var option in page) ArgumentNullException.ThrowIfNull(option?.Value);
+            foreach (var option in page)
+            {
+                _items.TryAdd(option.Value, option);
+                _labels[option.Value] = option;
+            }
             PruneLabels();
             _encodedOptions = null;
             _continuation = result.ContinuationToken == token ? null : result.ContinuationToken;

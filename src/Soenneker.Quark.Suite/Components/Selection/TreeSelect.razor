@@ -1,12 +1,13 @@
 @namespace Soenneker.Quark
 
+@{ var selected = SelectionMembership.ForRepeatedLookup(Value); }
 <div class="relative" @onkeydown="HandleKey">
 
-    <button @ref="_trigger" type="button" aria-expanded="@(Open ? "true" : "false")" @onclick="() => Open = !Open">@Caption</button>
+    <button @ref="_trigger" type="button" aria-expanded="@(Open ? "true" : "false")" @onclick="() => Open = !Open">@(Value.Count == 0 ? Label : string.Join(", ", Labels(Nodes, selected)))</button>
     @if (Open)
     {
     <div class="absolute z-10 rounded border bg-background p-2">
-        @Branch(Nodes)
+        @Branch(Nodes, selected)
     </div>
     }
 </div>
@@ -28,27 +29,28 @@
         }
     }
     private readonly HashSet<string> _expanded = [];
-    private string Caption => Value.Count == 0 ? Label : string.Join(", ", Labels(Nodes));
-    private IEnumerable<string> Labels(IReadOnlyList<TreeSelectNode> nodes)
+    private IEnumerable<string> Labels(IReadOnlyList<TreeSelectNode> nodes, IEnumerable<string> selected)
     {
         foreach (var node in nodes)
         {
-            if (Value.Contains(node.Key)) yield return node.Label;
+            if (selected.Contains(node.Key)) yield return node.Label;
             if (node.Children is not null)
-                foreach (var label in Labels(node.Children)) yield return label;
+                foreach (var label in Labels(node.Children, selected)) yield return label;
         }
     }
 
-    private RenderFragment Branch(IReadOnlyList<TreeSelectNode> nodes) => @<ul class="ps-3">
+    private RenderFragment Branch(IReadOnlyList<TreeSelectNode> nodes, IEnumerable<string> selected) => @<ul class="ps-3">
         @foreach (var node in nodes)
         {
+            bool isSelected = selected.Contains(node.Key);
+            bool expanded = _expanded.Contains(node.Key);
             <li @key="node.Key">
                 @if (node.Children is { Count: > 0 })
                 {
-                    <button type="button" aria-label="@node.Label" aria-expanded="@(_expanded.Contains(node.Key) ? "true" : "false")" @onclick="() => Toggle(node.Key)">@(_expanded.Contains(node.Key) ? "▾" : "▸")</button>
+                    <button type="button" aria-label="@node.Label" aria-expanded="@(expanded ? "true" : "false")" @onclick="() => Toggle(node.Key)">@(expanded ? "▾" : "▸")</button>
                 }
-                <button type="button" aria-pressed="@(Value.Contains(node.Key) ? "true" : "false")" @onclick="() => Select(node.Key)">@(Value.Contains(node.Key) ? "✓ " : "")@node.Label</button>
-                @if (_expanded.Contains(node.Key) && node.Children is not null) { @Branch(node.Children) }
+                <button type="button" aria-pressed="@(isSelected ? "true" : "false")" @onclick="() => Select(node.Key)">@(isSelected ? "✓ " : "")@node.Label</button>
+                @if (expanded && node.Children is not null) { @Branch(node.Children, selected) }
             </li>
         }
     </ul>;

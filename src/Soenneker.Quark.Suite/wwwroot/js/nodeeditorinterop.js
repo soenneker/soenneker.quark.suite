@@ -1383,6 +1383,7 @@ function rebuildGeometryIndex(state) {
 function refreshEdgeParts(edge) {
     let parts = edgeParts.get(edge);
     if (!parts) { parts = {}; edgeParts.set(edge, parts); }
+    parts.hasRoute = false;
     parts.path = edge.querySelector("[data-edge-path]");
     parts.hit = edge.querySelector("[data-edge-hit]");
     parts.sourceEndpoint = edge.querySelector("[data-edge-endpoint='source']");
@@ -1394,6 +1395,7 @@ function refreshEdgeParts(edge) {
 function refreshAddHandleParts(handle) {
     let parts = addHandleParts.get(handle);
     if (!parts) { parts = {}; addHandleParts.set(handle, parts); }
+    parts.hasRoute = false;
     parts.path = handle.querySelector("[data-add-handle-path]");
     parts.label = handle.querySelector("[data-edge-label]");
     return parts;
@@ -1428,13 +1430,18 @@ function updateEdges(state) {
         const hit = parts.hit;
 
         if (!source || !target || !path || !hit) {
+            parts.hasRoute = false;
             edge.style.display = "none";
             return;
         }
 
-        edge.style.display = "";
+        if (edge.style.display) edge.style.display = "";
         const start = state.portCenters.get(source);
         const end = state.portCenters.get(target);
+        if (!routeChanged(parts, start.x, start.y, end.x, end.y, source.dataset.placement, target.dataset.placement)) {
+            resizeLabelBackground(parts.label);
+            return;
+        }
         const d = edgePath(start.x, start.y, end.x, end.y, source.dataset.placement, target.dataset.placement);
 
         path.setAttribute("d", d);
@@ -1455,17 +1462,37 @@ function updateEdges(state) {
         const parts = addHandleParts.get(placeholder) ?? refreshAddHandleParts(placeholder);
         const path = parts.path;
         if (!source || !path) {
+            parts.hasRoute = false;
             placeholder.style.display = "none";
             return;
         }
 
-        placeholder.style.display = "";
+        if (placeholder.style.display) placeholder.style.display = "";
         const start = state.portCenters.get(source);
         const targetX = number(placeholder.dataset.targetX);
         const targetY = number(placeholder.dataset.targetY);
-        path.setAttribute("d", edgePath(start.x, start.y, targetX, targetY, source.dataset.placement, oppositePlacement(source.dataset.placement)));
+        const placement = source.dataset.placement;
+        const targetPlacement = oppositePlacement(placement);
+        if (!routeChanged(parts, start.x, start.y, targetX, targetY, placement, targetPlacement)) {
+            resizeLabelBackground(parts.label);
+            return;
+        }
+        path.setAttribute("d", edgePath(start.x, start.y, targetX, targetY, placement, targetPlacement));
         positionPathLabel(path, parts.label);
     });
+}
+
+function routeChanged(parts, x1, y1, x2, y2, from, to) {
+    if (parts.hasRoute && parts.x1 === x1 && parts.y1 === y1 && parts.x2 === x2 && parts.y2 === y2 &&
+        parts.from === from && parts.to === to) return false;
+    parts.x1 = x1;
+    parts.y1 = y1;
+    parts.x2 = x2;
+    parts.y2 = y2;
+    parts.from = from;
+    parts.to = to;
+    parts.hasRoute = true;
+    return true;
 }
 
 function portKey(nodeId, portId) {
@@ -1558,6 +1585,11 @@ function positionPathLabel(path, label) {
     const middle = path.getPointAtLength(path.getTotalLength() / 2);
     label.setAttribute("transform", `translate(${round(middle.x)} ${round(middle.y)})`);
 
+    resizeLabelBackground(label);
+}
+
+function resizeLabelBackground(label) {
+    if (!label) return;
     const text = label.querySelector("[data-edge-label-text]");
     const background = label.querySelector("[data-edge-label-background]");
     if (text && background) {

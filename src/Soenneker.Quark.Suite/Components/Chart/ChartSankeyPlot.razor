@@ -4,11 +4,16 @@
 @using System.Linq
 @{
     var links = Flows.Where(f => !string.IsNullOrWhiteSpace(f.Source) && !string.IsNullOrWhiteSpace(f.Target) && double.IsFinite(f.Value) && f.Value > 0).ToArray();
-    var nodes = links.SelectMany(f => new[] { f.Source, f.Target }).Distinct().ToArray();
+    var nodes = new List<string>();
+    var depth = new Dictionary<string, int>(StringComparer.Ordinal);
+    foreach (var flow in links)
+    {
+        if (depth.TryAdd(flow.Source, 0)) nodes.Add(flow.Source);
+        if (depth.TryAdd(flow.Target, 0)) nodes.Add(flow.Target);
+    }
     var outgoing = links.ToLookup(f => f.Source);
     var incoming = links.ToLookup(f => f.Target);
     var remaining = nodes.ToDictionary(n => n,n => incoming[n].Count());
-    var depth = nodes.ToDictionary(n => n,n => 0);
     var queue = new Queue<string>(nodes.Where(n => remaining[n] == 0));
     int visited = 0;
     while (queue.TryDequeue(out var node))
@@ -21,9 +26,9 @@
         }
     }
 }
-@if (nodes.Length == 0 || visited != nodes.Length)
+@if (nodes.Count == 0 || visited != nodes.Count)
 {
-    <div role="status">@(nodes.Length == 0 ? Options.EmptyText : "Sankey flows must be acyclic.")</div>
+    <div role="status">@(nodes.Count == 0 ? Options.EmptyText : "Sankey flows must be acyclic.")</div>
 }
 else
 {
