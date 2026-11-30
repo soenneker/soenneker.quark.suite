@@ -285,6 +285,7 @@ internal static class EventTimelinePresets
         context.Overflow = _css38;
         context.TextOverflow = _css39;
         context.Whitespace = _css36;
+        context.TextAlign = _css40;
         context.TextSize = _css15;
         context.FontWeight = _css16;
         context.TextTransform = _css61;
