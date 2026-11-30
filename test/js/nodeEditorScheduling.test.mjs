@@ -165,7 +165,8 @@ test('shared ports are measured once per frame and reuse coordinates without ret
   const port = { dataset: { placement: 'bottom' }, getBoundingClientRect() {
     reads++; return { left: x, top: 20, width: 4, height: 4 };
   } };
-  const path = { setAttribute() {} };
+  let pathWrites = 0;
+  const path = { setAttribute() { pathWrites++; } };
   let queries = 0;
   const edge = { dataset: { sourceNode: 'a', sourcePort: 'out', targetNode: 'a', targetPort: 'out' }, style: {},
     querySelector(selector) { queries++; return selector === '[data-edge-path]' || selector === '[data-edge-hit]' ? path : null; }
@@ -178,12 +179,17 @@ test('shared ports are measured once per frame and reuse coordinates without ret
   assert.equal(center.x, 12);
   assert.equal(reads, 1);
   const initialQueries = queries;
+  const initialWrites = pathWrites;
+  editor.scheduleEdgeUpdate(env.state);
+  env.flush();
+  assert.equal(pathWrites, initialWrites);
   x = 40;
   editor.scheduleEdgeUpdate(env.state);
   env.flush();
   assert.equal(env.state.portCenters.get(port), center);
   assert.equal(center.x, 42);
-  assert.equal(reads, 2);
+  assert.equal(reads, 3);
+  assert.ok(pathWrites > initialWrites);
   assert.equal(queries, initialQueries);
 });
 

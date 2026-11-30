@@ -19,6 +19,32 @@ public sealed class CommandOrderTests : BunitContext
     }
 
     [Test]
+    public async Task Command_navigation_skips_disabled_items_and_recovers_after_removal()
+    {
+        var command = Render<Command>();
+        var first = Render<CommandItem>(p => p.Add(x => x.Id, "first").Add(x => x.SearchValue, "z"));
+        var disabled = Render<CommandItem>(p => p.Add(x => x.Disabled, true).Add(x => x.SearchValue, "y"));
+        var last = Render<CommandItem>(p => p.Add(x => x.Id, "last").Add(x => x.SearchValue, "a"));
+        var owner = command.Instance;
+        await command.InvokeAsync(async () =>
+        {
+            owner.RegisterItem(first.Instance, null);
+            owner.RegisterItem(disabled.Instance, null);
+            owner.RegisterItem(last.Instance, null);
+            await owner.HandleInputNavigation("ArrowDown");
+            owner.ActiveItemId.Should().Be("last");
+            await owner.HandleInputNavigation("ArrowDown");
+            owner.ActiveItemId.Should().Be("last");
+            await owner.HandleInputNavigation("Home");
+            owner.ActiveItemId.Should().Be("first");
+            await owner.HandleInputNavigation("End");
+            owner.UnregisterItem(first.Instance);
+            await owner.HandleInputNavigation("ArrowUp");
+            owner.ActiveItemId.Should().Be("last");
+        });
+    }
+
+    [Test]
     public async Task Search_order_is_stable_and_invalidates_for_mutable_keywords_and_groups(CancellationToken cancellationToken)
     {
         var command = Render<Command>();

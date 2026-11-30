@@ -359,7 +359,7 @@ else
 
     public int TotalRecordsCount { get; private set; }
 
-    public bool HasExactTotalRecords => !_usesContinuationPaging || TotalRecords > 0 || _continuationTokenPaging.HasKnownLastPage;
+    public bool HasExactTotalRecords => !_usesContinuationPaging || TotalRecords > 0 || _continuationTokenPaging?.HasKnownLastPage == true;
 
     private bool _usesContinuationPaging;
 
@@ -390,7 +390,7 @@ else
     public string? SortDirection => _currentOrders.Count == 0 ? null : _currentOrders[0].Dir;
 
     private readonly List<DataTableOrderRequest> _currentOrders = [];
-    private readonly DataTableContinuationTokenPaging _continuationTokenPaging = new();
+    private DataTableContinuationTokenPaging? _continuationTokenPaging;
     private readonly List<Th> _registeredColumns = [];
 
     private string _searchTerm = string.Empty;
@@ -530,7 +530,7 @@ else
                 // Check if TotalRecords has changed
                 int totalRecords = TotalRecords > 0
                     ? TotalRecords
-                    : _continuationTokenPaging.CalculateTotalRecords(PageSize);
+                    : _continuationTokenPaging?.CalculateTotalRecords(PageSize) ?? 0;
                 if (TotalRecordsCount != totalRecords)
                 {
                     if (Options.Debug)
@@ -555,7 +555,7 @@ else
                 CurrentPage = 1;
                 // Clear continuation token When options change
                 _continuationToken = null;
-                _continuationTokenPaging.Reset();
+                _continuationTokenPaging?.Reset();
 
                 if (OnInteraction.HasDelegate)
                 {
@@ -599,7 +599,7 @@ else
         PageSize = pageSize;
         CurrentPage = 1;
         TotalPages = Math.Max(1, (int) Math.Ceiling((double) TotalRecordsCount / PageSize));
-        _continuationTokenPaging.Reset();
+        _continuationTokenPaging?.Reset();
         _continuationToken = null;
 
         await RefreshOffThread();
@@ -693,7 +693,7 @@ else
 
         _searchTerm = searchTerm;
         CurrentPage = 1; // Reset to first page When searching
-        _continuationTokenPaging.Reset(); // Reset continuation token paging When searching
+        _continuationTokenPaging?.Reset(); // Reset continuation token paging When searching
         _continuationToken = null; // Clear continuation token When searching
 
 
@@ -717,7 +717,7 @@ else
         }
 
         CurrentPage = 1;
-        _continuationTokenPaging.Reset();
+        _continuationTokenPaging?.Reset();
         _continuationToken = null;
 
 
@@ -792,7 +792,7 @@ else
         // Reset to page 1 When sorting
         CurrentPage = 1;
         // Reset continuation token paging When sorting
-        _continuationTokenPaging.Reset();
+        _continuationTokenPaging?.Reset();
         _continuationToken = null;
 
         await OnInteractionInternal();
@@ -936,7 +936,7 @@ else
                     var actualStart = (CurrentPage - 1) * PageSize;
 
                     // Use continuation token paging to get the appropriate token
-                    var continuationToken = _continuationTokenPaging.UpdateVirtualPage(actualStart, PageSize, _continuationToken);
+                    var continuationToken = (_continuationTokenPaging ??= new()).UpdateVirtualPage(actualStart, PageSize, _continuationToken);
 
                     var request = new DataTableServerSideRequest
                     {
@@ -988,7 +988,7 @@ else
         if (DataView is not null) { await DataView.SetState(State with { Sorts = [] }); return; }
         _currentOrders.Clear();
         CurrentPage = 1;
-        _continuationTokenPaging.Reset();
+        _continuationTokenPaging?.Reset();
         _continuationToken = null;
         _manualRequestCount = 0; // Reset the counter
         _hasLoadedOnce.Value = false; // Reset the loaded flag
@@ -1003,7 +1003,7 @@ else
         _currentOrders.Clear();
         CurrentPage = 1;
         _continuationToken = null;
-        _continuationTokenPaging.Reset();
+        _continuationTokenPaging?.Reset();
         _manualRequestCount = 0; // Reset the counter
         _hasLoadedOnce.Value = false; // Reset the loaded flag
         HasLoadedOnce = false;
@@ -1036,7 +1036,7 @@ else
         if (Options.Debug)
             Logger.LogDebug("UpdateContinuationTokenPaging called: RecordCount={RecordCount}, Token='{Token}', TokenUsed='{TokenUsed}', TotalRecords={TotalRecords}", recordCount, continuationToken ?? "null", tokenUsedForCurrentPage ?? "null", TotalRecords);
 
-        _continuationTokenPaging.UpdateFromResponse(PageSize, recordCount, continuationToken, tokenUsedForCurrentPage);
+        (_continuationTokenPaging ??= new()).UpdateFromResponse(PageSize, recordCount, continuationToken, tokenUsedForCurrentPage);
         _continuationToken = continuationToken;
 
         // Only update total records estimate if TotalRecords parameter is not provided (0 or negative)

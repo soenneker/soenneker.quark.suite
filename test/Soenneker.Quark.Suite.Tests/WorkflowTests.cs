@@ -105,6 +105,23 @@ public sealed class WorkflowTests : BunitContext
     }
 
     [Test]
+    public void Scheduler_updates_large_booking_collections_after_in_place_edits()
+    {
+        var day = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7));
+        var nine = new DateTimeOffset(day.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
+        var events = Enumerable.Range(0, 40)
+            .Select(i => new SchedulerEvent(i.ToString(), "Earlier", nine.AddDays(-i - 1))).ToArray();
+        var cut = Render<Scheduler>(p => p.Add(c => c.Date, day).Add(c => c.TimeZone, TimeZoneInfo.Utc).Add(c => c.Events, events));
+        const string slots = "[aria-label='Available start times'] button";
+        cut.FindAll(slots).Should().HaveCount(32);
+
+        events[0] = new SchedulerEvent("timed", "Booked", nine, nine.AddMinutes(30));
+        events[1] = new SchedulerEvent("point", "Reminder", nine.AddMinutes(30));
+        cut.Render(p => p.Add(c => c.Events, events));
+        cut.FindAll(slots).Should().HaveCount(29);
+    }
+
+    [Test]
     public void Scheduler_full_day_booking_exposes_all_quarter_hours_and_anchors_the_selected_time()
     {
         var day = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7));
@@ -116,6 +133,27 @@ public sealed class WorkflowTests : BunitContext
         cut.Render(p => p.Add(c => c.FullDayBooking, true));
         cut.FindAll(slots).Should().HaveCount(96);
         cut.Find("button[data-booking-anchor]").GetAttribute("aria-pressed").Should().Be("true");
+    }
+
+    [Test]
+    public void Large_scheduler_month_preserves_exclusive_ends_points_and_tie_order_across_dst()
+    {
+        var day = new DateOnly(2026, 10, 31);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+        var start = new DateTimeOffset(2026, 10, 31, 23, 0, 0, TimeSpan.FromHours(-5));
+        var end = new DateTimeOffset(2026, 11, 2, 0, 0, 0, TimeSpan.FromHours(-6));
+        var events = Enumerable.Range(0, 125).Select(i => new SchedulerEvent(i.ToString(), "Historical", start.AddYears(-1))).ToList();
+        events.Add(new("span", "Across DST", start, end));
+        events.Add(new("first", "First point", end));
+        events.Add(new("second", "Second point", end));
+        var cut = Render<Scheduler>(p => p.Add(c => c.BookingMode, false).Add(c => c.Date, day)
+            .Add(c => c.TimeZone, zone).Add(c => c.View, SchedulerView.Month).Add(c => c.Events, events));
+        var labels = cut.FindAll("button[draggable]").Select(button => button.TextContent.Trim()).ToArray();
+        labels.Should().HaveCount(4);
+        labels[0].Should().EndWith("Across DST");
+        labels[1].Should().EndWith("Across DST");
+        labels[2].Should().EndWith("First point");
+        labels[3].Should().EndWith("Second point");
     }
 
     [Test]

@@ -10,6 +10,20 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public void Multiselect_chip_labels_follow_in_place_choice_updates()
+    {
+        var choices = Enumerable.Range(1, 24).Select(i => new SelectOption(i.ToString(), $"Label {i}")).ToArray();
+        var values = choices.Skip(8).Select(option => option.Value).ToArray();
+        var cut = Render<SearchableSelect>(p => p.Add(c => c.Choices, choices)
+            .Add(c => c.Multiple, true).Add(c => c.Values, values));
+        cut.Markup.Should().Contain("Label 24");
+        choices[^1] = new SelectOption(values[^1], "Updated label");
+        cut.Render(p => p.Add(c => c.Choices, choices));
+        cut.Markup.Should().Contain("Updated label");
+        cut.Markup.Should().NotContain("Label 24");
+    }
+
+    [Test]
     public async Task Disposing_searchable_select_cancels_active_search_and_label_resolution()
     {
         var searching = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);

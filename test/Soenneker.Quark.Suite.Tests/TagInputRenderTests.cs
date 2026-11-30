@@ -10,6 +10,17 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public async Task Bulk_paste_filters_duplicate_and_unlisted_tags_before_applying_the_limit()
+    {
+        string[] allowed = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+        var cut = Render<TagInput>(p => p.Add(c => c.Values, new[] { "One" })
+            .Add(c => c.AutocompleteOptions, allowed).Add(c => c.RestrictTagsToAutocompleteOptions, true)
+            .Add(c => c.MaxTags, 4));
+        await cut.Find("input").InputAsync(new ChangeEventArgs { Value = "ONE,Two,two,missing,Three,Four,Five,Six,Seven,Eight,Nine" });
+        cut.Instance.Values.Should().Equal("One", "Two", "Three", "Four");
+    }
+
+    [Test]
     public async ValueTask TagInput_presets_color_individual_tags_and_preserve_removal(CancellationToken cancellationToken)
     {
         var red = new QuarkPresetToken("test-tag-red", context =>

@@ -64,6 +64,7 @@ public static class FilterEvaluator
             predicates[index++] = item => MatchValidated(rule, field, getValue(item, rule.Field), number, date);
         }
         foreach (var child in group.Groups) predicates[index++] = Compile(child, fields, getValue);
+        if (predicates.Length == 1) return predicates[0];
         bool all = group.Junction == FilterJunction.All;
         return item =>
         {
@@ -86,14 +87,30 @@ public static class FilterEvaluator
     }
     private static bool MatchValidated(FilterRule rule, FilterField field, object? raw, decimal expectedNumber, DateOnly expectedDate)
     {
-        var value = Convert.ToString(raw, CultureInfo.InvariantCulture);
-        if (rule.Operator == FilterOperator.IsEmpty) return string.IsNullOrEmpty(value);
-        if (rule.Operator == FilterOperator.IsNotEmpty) return !string.IsNullOrEmpty(value);
-        if (value is null) return false;
+        if (rule.Operator is FilterOperator.IsEmpty or FilterOperator.IsNotEmpty)
+        {
+            bool empty = string.IsNullOrEmpty(Convert.ToString(raw, CultureInfo.InvariantCulture));
+            return rule.Operator == FilterOperator.IsEmpty ? empty : !empty;
+        }
         int comparison;
         if (field.Type == FilterFieldType.Number)
         {
-            if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)) return false;
+            decimal number;
+            switch (raw)
+            {
+                case decimal d: number = d; break;
+                case int i: number = i; break;
+                case long l: number = l; break;
+                case uint i: number = i; break;
+                case ulong l: number = l; break;
+                case short i: number = i; break;
+                case ushort i: number = i; break;
+                case byte i: number = i; break;
+                case sbyte i: number = i; break;
+                default:
+                    if (!decimal.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture), NumberStyles.Number, CultureInfo.InvariantCulture, out number)) return false;
+                    break;
+            }
             comparison = number.CompareTo(expectedNumber);
         }
         else if (field.Type == FilterFieldType.Date)
@@ -102,16 +119,22 @@ public static class FilterEvaluator
             if (raw is DateOnly dateOnly) date = dateOnly;
             else if (raw is DateTime dateTime) date = DateOnly.FromDateTime(dateTime);
             else if (raw is DateTimeOffset offset) date = DateOnly.FromDateTime(offset.DateTime);
-            else if (!DateOnly.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out date)) return false;
+            else if (!DateOnly.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, DateTimeStyles.None, out date)) return false;
             comparison = date.CompareTo(expectedDate);
         }
-        else comparison = string.Compare(value, rule.Value, StringComparison.OrdinalIgnoreCase);
+        else
+        {
+            string? value = Convert.ToString(raw, CultureInfo.InvariantCulture);
+            if (value is null) return false;
+            if (rule.Operator == FilterOperator.Contains) return value.Contains(rule.Value!, StringComparison.OrdinalIgnoreCase);
+            if (rule.Operator == FilterOperator.StartsWith) return value.StartsWith(rule.Value!, StringComparison.OrdinalIgnoreCase);
+            comparison = string.Compare(value, rule.Value, StringComparison.OrdinalIgnoreCase);
+        }
         return rule.Operator switch
         {
             FilterOperator.Equals => comparison == 0, FilterOperator.NotEquals => comparison != 0,
             FilterOperator.GreaterThan => comparison > 0, FilterOperator.LessThan => comparison < 0,
-            FilterOperator.Contains => value.Contains(rule.Value!, StringComparison.OrdinalIgnoreCase),
-            FilterOperator.StartsWith => value.StartsWith(rule.Value!, StringComparison.OrdinalIgnoreCase), _ => false
+            _ => false
         };
     }
 }

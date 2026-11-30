@@ -6,7 +6,7 @@
 @using System.Linq
 @using System.Globalization
 @using System.Threading
-@{ var bookingIndex = BookingMode && Events.Count > 32 ? new SchedulerBookingIndex(Events) : null; }
+@{ var bookingIndex = GetBookingIndex(); }
 <div @ref="_interactionRoot" @attributes="@(WorkflowAttributes("scheduler", "@container min-w-0 overflow-hidden rounded-xl border bg-background text-foreground shadow-sm"))" aria-busy="@(_busy ? "true" : "false")">
     <div data-booking="@(BookingMode ? "true" : "false")" class="grid min-w-0 grid-cols-1 sm:data-[booking=true]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,.85fr)] lg:data-[booking=false]:grid-cols-[280px_minmax(0,1fr)]">
         @if (BookingMode)
@@ -68,13 +68,18 @@
                 </div>
             </div>
             <div class="grid grid-cols-7 gap-1">
-                @{ var today = LocalToday; }
-                @foreach (var day in CalendarDays().Take(7))
-                {
-                    <span class="py-2 text-center text-[10px] font-medium uppercase tracking-wide text-muted-foreground">@day.ToString("ddd", Text.Culture)</span>
+                @{
+                    var today = LocalToday;
+                    var calendarStart = SchedulerDates.WeekStart(CalendarMonth, Text.Culture.DateTimeFormat.FirstDayOfWeek);
+                    if (!BookingMode && Events.Count >= 128) PrepareCalendarEvents(calendarStart);
                 }
-                @foreach (var day in CalendarDays())
+                @for (int header = 0; header < 7; header++)
                 {
+                    <span class="py-2 text-center text-[10px] font-medium uppercase tracking-wide text-muted-foreground">@calendarStart.AddDays(header).ToString("ddd", Text.Culture)</span>
+                }
+                @for (int offset = 0; offset < 42; offset++)
+                {
+                    var day = calendarStart.AddDays(offset);
                     @if (BookingMode && day.Month != CalendarMonth.Month) { <span></span> continue; }
                     <button type="button" disabled="@(BookingMode && (day < today || !AvailableStarts(day, bookingIndex).Any()))" class="@CalendarDayClass(day, today) disabled:bg-transparent disabled:text-muted-foreground" aria-label="@day.ToString("D", Text.Culture)" aria-pressed="@(day == Date ? "true" : "false")" aria-current="@(day == today ? "date" : null)" @onclick="() => SelectDate(day)">
                         @day.Day
@@ -245,11 +250,6 @@
     private string PeriodLabel => View == SchedulerView.Month ? Date.ToString("Y", Text.Culture)
         : View == SchedulerView.Week ? $"{WeekStart.ToString("m", Text.Culture)} – {WeekStart.AddDays(6).ToString("m", Text.Culture)}"
         : Date.ToString("D", Text.Culture);
-    private IEnumerable<DateOnly> CalendarDays()
-    {
-        var first = SchedulerDates.WeekStart(CalendarMonth, Text.Culture.DateTimeFormat.FirstDayOfWeek);
-        return Enumerable.Range(0, 42).Select(first.AddDays);
-    }
     private string CalendarDayClass(DateOnly day, DateOnly today) => "relative flex h-9 items-center justify-center rounded-md text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +
         (day == Date ? "bg-primary font-semibold text-primary-foreground shadow-sm" :
             day == today ? "bg-accent font-semibold text-accent-foreground hover:bg-muted" :
@@ -382,6 +382,16 @@
         }
     }
 
+    private SchedulerBookingIndex? _bookingIndex;
+
+    private SchedulerBookingIndex? GetBookingIndex()
+    {
+        if (!BookingMode || Events.Count <= 32) return _bookingIndex = null;
+        if (_bookingIndex is null || !_bookingIndex.Matches(Events))
+            _bookingIndex = new SchedulerBookingIndex(Events);
+        return _bookingIndex;
+    }
+
     private bool HasBookingConflict(DateTimeOffset start, SchedulerBookingIndex? index)
     {
         if (Events.Count == 0) return false;
@@ -410,13 +420,20 @@
     private readonly Dictionary<DateOnly, SchedulerEvent[]> _dayEvents = [];
     private HashSet<DateOnly>? _preparedLaneDays;
     private readonly Dictionary<(DateOnly, string), IReadOnlyList<SchedulerEventPlacement>> _laneEvents = [];
-    private readonly HashSet<string> _resourceIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SchedulerResource> _resourcesById = new(StringComparer.Ordinal);
+    private SchedulerResource? _nullIdResource;
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
-        _dayEvents.Clear(); _laneEvents.Clear(); _preparedLaneDays?.Clear();
-        _resourceIds.Clear();
-        for (int i = 0; i < Resources.Count; i++) _resourceIds.Add(Resources[i].Id);
+        _preparedCalendarStart = null; _dayEvents.Clear(); _laneEvents.Clear(); _preparedLaneDays?.Clear();
+        _resourcesById.Clear();
+        _nullIdResource = null;
+        for (int i = 0; i < Resources.Count; i++)
+        {
+            var resource = Resources[i];
+            if (resource.Id is null) _nullIdResource ??= resource;
+            else _resourcesById.TryAdd(resource.Id, resource);
+        }
         _resourcePage = Math.Clamp(_resourcePage, 0, Resources.Count / ResourcePageSize);
     }
     private IEnumerable<SchedulerResource?> Lanes() => Resources.Count == 0 ? new SchedulerResource?[] { null } :
@@ -428,24 +445,69 @@
         if (_laneEvents.TryGetValue(key, out var cached)) return cached;
         _preparedLaneDays ??= [];
         if (!_preparedLaneDays.Add(day)) return _laneEvents[key] = [];
-        var groups = DayEvents(day).GroupBy(e => Resources.Count == 0 || e.ResourceId is null || !_resourceIds.Contains(e.ResourceId) ? "" : e.ResourceId);
+        var groups = DayEvents(day).GroupBy(e => Resources.Count == 0 || e.ResourceId is null || !_resourcesById.ContainsKey(e.ResourceId) ? "" : e.ResourceId);
         foreach (var group in groups) _laneEvents[(day, group.Key)] = SchedulerLayout.Arrange(group, day, TimeZone);
         return _laneEvents.TryGetValue(key, out cached) ? cached : _laneEvents[key] = [];
     }
     private void EnsureEventCache()
     {
         if (ReferenceEquals(_cachedEvents, Events)) return;
-        _cachedEvents = Events; _dayEvents.Clear(); _laneEvents.Clear(); _preparedLaneDays?.Clear();
+        _cachedEvents = Events; _preparedCalendarStart = null; _dayEvents.Clear(); _laneEvents.Clear(); _preparedLaneDays?.Clear();
     }
     private DateTimeOffset StartInstant(DateOnly day) => SchedulerDates.ToInstant(day.ToDateTime(TimeOnly.MinValue), TimeZone) ?? SchedulerDates.ToInstant(day.ToDateTime(new TimeOnly(1, 0)), TimeZone) ?? throw new InvalidOperationException("The selected date has no valid start in this timezone.");
+    private DateOnly? _preparedCalendarStart;
+    private void PrepareCalendarEvents(DateOnly first)
+    {
+        EnsureEventCache();
+        if (_preparedCalendarStart == first) return;
+
+        // Use local midnight instants so short and long DST days retain their actual bounds.
+        var bounds = new DateTimeOffset[43];
+        for (int i = 0; i < bounds.Length; i++) bounds[i] = StartInstant(first.AddDays(i));
+        Span<int> counts = stackalloc int[42];
+        counts.Clear();
+        bool ordered = true;
+        var previous = DateTimeOffset.MinValue;
+        for (int i = 0; i < Events.Count; i++)
+        {
+            var entry = Events[i];
+            if (!entry.Intersects(bounds[0], bounds[^1])) continue;
+            if (entry.Start < previous) ordered = false;
+            previous = entry.Start;
+            int day = FirstCalendarDay(bounds, entry.Start);
+            while (day < counts.Length && entry.Intersects(bounds[day], bounds[day + 1])) counts[day++]++;
+        }
+        var buckets = new SchedulerEvent[42][];
+        for (int i = 0; i < buckets.Length; i++)
+        {
+            buckets[i] = counts[i] == 0 ? [] : new SchedulerEvent[counts[i]];
+            _dayEvents[first.AddDays(i)] = buckets[i];
+        }
+        counts.Clear();
+        IEnumerable<SchedulerEvent> entries = ordered ? Events : Events.Where(e => e.Intersects(bounds[0], bounds[^1])).OrderBy(e => e.Start);
+        foreach (var entry in entries)
+        {
+            if (ordered && !entry.Intersects(bounds[0], bounds[^1])) continue;
+            int day = FirstCalendarDay(bounds, entry.Start);
+            for (; day < buckets.Length && entry.Intersects(bounds[day], bounds[day + 1]); day++)
+                buckets[day][counts[day]++] = entry;
+        }
+        _preparedCalendarStart = first;
+    }
+    private static int FirstCalendarDay(DateTimeOffset[] bounds, DateTimeOffset start)
+    {
+        int index = Array.BinarySearch(bounds, start);
+        return index >= 0 ? index : Math.Max(0, ~index - 1);
+    }
     private IEnumerable<SchedulerEvent> DayEvents(DateOnly day)
     {
         EnsureEventCache();
+        if (Events.Count == 0) return Array.Empty<SchedulerEvent>();
         if (_dayEvents.TryGetValue(day, out var cached)) return cached;
         var start = StartInstant(day); var end = StartInstant(day.AddDays(1));
         return _dayEvents[day] = Events.Where(e => e.Intersects(start, end)).OrderBy(e => e.Start).ToArray();
     }
-    private string ResourceLabel(string? id) => Resources.FirstOrDefault(r => r.Id == id)?.Label ?? Text["NoResource"];
+    private string ResourceLabel(string? id) => (id is null ? _nullIdResource : _resourcesById.GetValueOrDefault(id))?.Label ?? Text["NoResource"];
     private string TimeLabel(SchedulerEvent e) => TimeZoneInfo.ConvertTime(e.Start, TimeZone).ToString("t", Text.Culture);
     private static readonly string[] SlotStyles = Enumerable.Range(0, 48).Select(static index => FormattableString.Invariant($"top:{index * 20}px;height:20px;")).ToArray();
     private static string EventStyle(SchedulerEventPlacement p) => FormattableString.Invariant($"top:{p.StartMinute * 2d / 3}px;height:{Math.Max(20, (p.EndMinute - p.StartMinute) * 2d / 3)}px;inset-inline-start:calc(42px + (100% - 46px) * {p.Column} / {p.ColumnCount});width:calc((100% - 46px) / {p.ColumnCount} - 2px);");

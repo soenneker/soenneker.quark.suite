@@ -28,6 +28,7 @@
     private readonly Dictionary<CommandGroup, int> _groupRegistrationOrder = new(ReferenceEqualityComparer.Instance);
     private ValueAtomicBool _orderDirty = new(true);
     private CommandItem? _activeItem;
+    private int _navigationIndex = -1;
     private string? _search;
     private readonly string _listId = BlazorIdGenerator.New("quark-command-list");
 
@@ -81,6 +82,8 @@
         _entries.Remove(entry);
         _entryLookup.Remove(item);
         _orderedEntries?.Clear();
+        _navigationEntries.Clear();
+        _groupRegistrationOrder.Clear();
         _orderDirty.Value = true;
 
         if (ReferenceEquals(_activeItem, item))
@@ -122,27 +125,12 @@
 
         var ordered = _orderedEntries ??= [];
         ordered.Clear();
+        _groupRegistrationOrder.Clear();
+        _navigationEntries.Clear();
         for (var i = 0; i < _entries.Count; i++)
         {
             var entry = _entries[i];
             entry.RegistrationOrder = i;
-            if (entry.Matches(_search))
-                ordered.Add(entry);
-        }
-
-        ordered.Sort(CommandEntryOrderComparer.Instance);
-        var order = 0;
-        for (var i = 0; i < ordered.Count; i++)
-        {
-            if (i == 0 || !IsSameEntryGroup(ordered[i - 1].Group, ordered[i].Group))
-                order = 0;
-            ordered[i].SearchOrder = order++;
-        }
-
-        _groupRegistrationOrder.Clear();
-        _navigationEntries.Clear();
-        foreach (var entry in _entries)
-        {
             if (entry.Group is not null)
             {
                 if (!_groupRegistrationOrder.TryGetValue(entry.Group, out var groupOrder))
@@ -155,9 +143,20 @@
             else
                 entry.NavigationGroupOrder = entry.RegistrationOrder;
 
-            if (entry.Matches(_search))
-                _navigationEntries.Add(entry);
+            if (!entry.Matches(_search)) continue;
+            ordered.Add(entry);
+            _navigationEntries.Add(entry);
         }
+
+        ordered.Sort(CommandEntryOrderComparer.Instance);
+        var order = 0;
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            if (i == 0 || !IsSameEntryGroup(ordered[i - 1].Group, ordered[i].Group))
+                order = 0;
+            ordered[i].SearchOrder = order++;
+        }
+
         _navigationEntries.Sort(CommandNavigationOrderComparer.Instance);
         _orderDirty.Value = false;
     }
@@ -225,28 +224,31 @@
 
     internal async Task HandleInputNavigation(string key)
     {
-        var visibleCount = CountVisibleEntries(out var currentIndex);
-        if (visibleCount == 0)
-            return;
+        if (key is not ("ArrowDown" or "ArrowUp" or "Home" or "End")) return;
 
-        var nextIndex = key switch
+        var entries = GetNavigationEntries();
+        bool forward = key is "ArrowDown" or "Home";
+        int step = forward ? 1 : -1;
+        int index = forward ? 0 : entries.Count - 1;
+        if ((key is "ArrowDown" or "ArrowUp") && _activeItem is { Disabled: false, IsVisibleResolved: true } active)
         {
-            "ArrowDown" => currentIndex < 0 ? 0 : Math.Min(currentIndex + 1, visibleCount - 1),
-            "ArrowUp" => currentIndex < 0 ? visibleCount - 1 : Math.Max(currentIndex - 1, 0),
-            "Home" => 0,
-            "End" => visibleCount - 1,
-            _ => -1
-        };
+            if ((uint)_navigationIndex >= (uint)entries.Count || !ReferenceEquals(entries[_navigationIndex].Item, active))
+                _navigationIndex = FindEntry(active) is { } entry ? entries.IndexOf(entry) : -1;
+            if (_navigationIndex >= 0) index = _navigationIndex + step;
+        }
 
-        if (nextIndex < 0)
+        for (; (uint)index < (uint)entries.Count; index += step)
+        {
+            var entry = entries[index];
+            if (entry.IsDisabled || !entry.IsVisible) continue;
+            _navigationIndex = index;
+            if (!ReferenceEquals(_activeItem, entry.Item))
+            {
+                _activeItem = entry.Item;
+                await RefreshOffThread();
+            }
             return;
-
-        var nextEntry = GetVisibleEntryAt(nextIndex);
-        if (nextEntry is null)
-            return;
-
-        _activeItem = nextEntry.Item;
-        await RefreshOffThread();
+        }
     }
 
     internal async Task SelectActiveItem()
@@ -276,43 +278,6 @@
         {
             if (entry.IsVisible && !entry.IsDisabled)
                 return entry;
-        }
-
-        return null;
-    }
-
-    private int CountVisibleEntries(out int activeIndex)
-    {
-        activeIndex = -1;
-        var count = 0;
-
-        foreach (var entry in GetNavigationEntries())
-        {
-            if (!entry.IsVisible || entry.IsDisabled)
-                continue;
-
-            if (ReferenceEquals(entry.Item, _activeItem))
-                activeIndex = count;
-
-            count++;
-        }
-
-        return count;
-    }
-
-    private CommandEntry? GetVisibleEntryAt(int targetIndex)
-    {
-        var index = 0;
-
-        foreach (var entry in GetNavigationEntries())
-        {
-            if (!entry.IsVisible || entry.IsDisabled)
-                continue;
-
-            if (index == targetIndex)
-                return entry;
-
-            index++;
         }
 
         return null;

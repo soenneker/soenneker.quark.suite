@@ -559,19 +559,25 @@
     {
         if (Disabled || ReadOnly)
             return;
+        if (MaxTags is { } maximum && Values.Length >= maximum) return;
         var delimiters = GetSplitDelimiters();
         var candidates = raw.Split(delimiters, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var nextTags = new List<string>(Values.Length + candidates.Length);
         nextTags.AddRange(Values);
         var added = OnTagAdd.HasDelegate ? new List<string>(candidates.Length) : null;
         var addedCount = 0;
+        var bulk = candidates.Length > 8;
+        var uniqueTags = bulk && !AllowDuplicates ? new HashSet<string>(Values, StringComparer.OrdinalIgnoreCase) : null;
+        var allowedOptions = bulk && RestrictTagsToAutocompleteOptions && ValidateTag is null && AutocompleteOptions.Length > 8
+            ? new HashSet<string>(AutocompleteOptions, StringComparer.OrdinalIgnoreCase) : null;
 
         foreach (var candidate in candidates)
         {
-            if (!CanAddTag(candidate, nextTags))
+            if (!CanAddTag(candidate, nextTags, uniqueTags, allowedOptions))
                 continue;
 
             nextTags.Add(candidate);
+            uniqueTags?.Add(candidate);
             added?.Add(candidate);
             addedCount++;
 
@@ -652,7 +658,7 @@
         return !hasConfiguredDelimiter && value.Contains(',');
     }
 
-    private bool CanAddTag(string tag, IReadOnlyList<string> currentTags)
+    private bool CanAddTag(string tag, List<string> currentTags, HashSet<string>? uniqueTags, HashSet<string>? allowedOptions)
     {
         if (!tag.HasContent())
             return false;
@@ -666,31 +672,11 @@
         if (MinLength is not null && tag.Length < MinLength.Value)
             return false;
 
-        if (!AllowDuplicates)
-        {
-            for (var i = 0; i < currentTags.Count; i++)
-            {
-                if (string.Equals(currentTags[i], tag, StringComparison.OrdinalIgnoreCase))
-                    return false;
-            }
-        }
+        if (!AllowDuplicates && (uniqueTags?.Contains(tag) ?? currentTags.Contains(tag, StringComparer.OrdinalIgnoreCase)))
+            return false;
 
-        if (RestrictTagsToAutocompleteOptions)
-        {
-            var found = false;
-
-            foreach (var option in AutocompleteOptions)
-            {
-                if (!string.Equals(option, tag, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                found = true;
-                break;
-            }
-
-            if (!found)
-                return false;
-        }
+        if (RestrictTagsToAutocompleteOptions && !(allowedOptions?.Contains(tag) ?? AutocompleteOptions.Contains(tag, StringComparer.OrdinalIgnoreCase)))
+            return false;
 
         return ValidateTag?.Invoke(tag) ?? true;
     }

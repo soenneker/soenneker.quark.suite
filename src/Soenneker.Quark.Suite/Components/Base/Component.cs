@@ -26,6 +26,7 @@ public abstract class Component : RenderComponent, IComponent
     private AlignmentUtilities? _alignmentUtilities;
     private GridPlacementUtilities? _gridPlacementUtilities;
     private SurfaceUtilities? _surfaceUtilities;
+    private SurfaceDecorationUtilities? _surfaceDecorationUtilities;
     private MotionUtilities? _motionUtilities;
     private InteractionUtilities? _interactionUtilities;
     private LogicalLayoutUtilities? _logicalLayoutUtilities;
@@ -1969,7 +1970,15 @@ public abstract class Component : RenderComponent, IComponent
     }
 
     [Parameter]
-    public virtual CssValue<RoundedBuilder>? Rounded { get; set; }
+    public virtual CssValue<RoundedBuilder>? Rounded
+    {
+        get => _surfaceDecorationUtilities?.Rounded;
+        set
+        {
+            if (value.HasValue) (_surfaceDecorationUtilities ??= new()).Rounded = value;
+            else if (_surfaceDecorationUtilities is not null) _surfaceDecorationUtilities.Rounded = null;
+        }
+    }
 
     [Parameter]
     public CssValue<RingBuilder>? Ring
@@ -2016,7 +2025,15 @@ public abstract class Component : RenderComponent, IComponent
     }
 
     [Parameter]
-    public virtual CssValue<ShadowBuilder>? Shadow { get; set; }
+    public virtual CssValue<ShadowBuilder>? Shadow
+    {
+        get => _surfaceDecorationUtilities?.Shadow;
+        set
+        {
+            if (value.HasValue) (_surfaceDecorationUtilities ??= new()).Shadow = value;
+            else if (_surfaceDecorationUtilities is not null) _surfaceDecorationUtilities.Shadow = null;
+        }
+    }
 
     [Parameter]
     public CssValue<BackdropFilterBuilder>? BackdropFilter

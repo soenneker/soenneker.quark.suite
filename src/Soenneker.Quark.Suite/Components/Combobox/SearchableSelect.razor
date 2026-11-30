@@ -17,9 +17,11 @@
     @if (Multiple)
     {
         <ComboboxChips>
-            @foreach (var value in Values)
+            @{ var encodedValues = EncodedValues; }
+            @for (int i = 0; i < Values.Count; i++)
             {
-                <ComboboxChip @key="value" Value="@EncodeValue(value)">@LabelFor(value)</ComboboxChip>
+                var value = Values[i];
+                <ComboboxChip @key="value" Value="@encodedValues[i]">@LabelFor(value)</ComboboxChip>
             }
         </ComboboxChips>
     }
@@ -88,7 +90,8 @@
     private bool _hasLoaded, _selectionChanged;
     private IQuarkLocalizer Text => Services.GetService<IQuarkLocalizer>() ?? (_fallback ??= new());
     private QuarkLocalizer? _fallback;
-    private IEnumerable<SelectOption> Options => LoadOptions is null ? Choices.Where(o => string.IsNullOrWhiteSpace(_search) || OptionNavigation.Matches(o.Label, o.Value, _search)) : _items.Values;
+    private IEnumerable<SelectOption> Options => LoadOptions is null ? (string.IsNullOrWhiteSpace(_search) ? Choices : Choices.Where(o => OptionNavigation.Matches(o.Label, o.Value, _search))) : _items.Values;
+    private Dictionary<string, SelectOption>? _choicesByValue;
     private SelectOption[] _choiceSnapshot = [];
     private string[] _valueSnapshot = [];
     private string[] _encodedValues = [];
@@ -109,7 +112,30 @@
         }
     }
     private static string EncodeValue(string value) => "option:" + value;
-    private string LabelFor(string value) => Choices.FirstOrDefault(o => o.Value == value)?.Label ?? _items.GetValueOrDefault(value)?.Label ?? (_labels.TryGetValue(value, out var option) ? option.Label : value);
+    private string LabelFor(string value) => FindChoice(value)?.Label ?? _items.GetValueOrDefault(value)?.Label ?? (_labels.TryGetValue(value, out var option) ? option.Label : value);
+    private SelectOption? FindChoice(string value)
+    {
+        if (Multiple && Values.Count > 8 && Choices.Count > 8 && value is not null)
+        {
+            if (_choicesByValue is null)
+            {
+                var index = new Dictionary<string, SelectOption>(Choices.Count, StringComparer.Ordinal);
+                for (int i = 0; i < Choices.Count; i++)
+                {
+                    var choice = Choices[i];
+                    if (choice.Value is not null) index.TryAdd(choice.Value, choice);
+                }
+                _choicesByValue = index;
+            }
+            return _choicesByValue.GetValueOrDefault(value);
+        }
+        for (int i = 0; i < Choices.Count; i++)
+        {
+            var choice = Choices[i];
+            if (choice.Value == value) return choice;
+        }
+        return null;
+    }
     private string DisplayValue => Value is null ? "" : LabelFor(Value);
     private void ReportError(Exception exception, string operation) => Services.GetService<ILogger<SearchableSelect>>()?.LogWarning(exception, "SearchableSelect failed to {Operation}", operation);
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -125,6 +151,7 @@
         if (!_choiceSnapshot.SequenceEqual(Choices))
         {
             _choiceSnapshot = Choices.ToArray();
+            _choicesByValue = null;
             _encodedOptions = null;
         }
         if (providerChanged)
@@ -171,7 +198,7 @@
         _resolveError = false;
         if (Resolve is null || IsDisposed) return;
         var selected = Multiple ? Values : Value is null ? [] : new[] { Value };
-        var missing = selected.Where(v => !_labels.ContainsKey(v) && !Choices.Any(o => o.Value == v)).Distinct().ToArray();
+        var missing = selected.Where(v => !_labels.ContainsKey(v) && FindChoice(v) is null).Distinct().ToArray();
         if (missing.Length == 0) return;
         using var cancellation = new CancellationTokenSource();
         _resolveCancellation = cancellation;
@@ -224,10 +251,12 @@
             // Snapshot only the incoming page so a failing provider collection cannot partially append it.
             var page = result.Items as SelectOption[] ?? result.Items.ToArray();
             foreach (var option in page) ArgumentNullException.ThrowIfNull(option?.Value);
+            var selected = Multiple ? SelectionMembership.ForRepeatedLookup(Values, page.Length) : null;
             foreach (var option in page)
             {
                 _items.TryAdd(option.Value, option);
-                _labels[option.Value] = option;
+                if (Multiple ? selected!.Contains(option.Value) : Value == option.Value)
+                    _labels[option.Value] = option;
             }
             PruneLabels();
             _encodedOptions = null;
@@ -257,8 +286,18 @@
     private async Task HandleValuesChanged(string[] encoded)
     {
         if (Disabled) return;
-        foreach (var option in Options) _labels[option.Value] = option;
         var nextValues = encoded.Where(v => v.StartsWith("option:", StringComparison.Ordinal)).Select(v => v[7..]).ToArray();
+        if (LoadOptions is not null)
+        {
+            foreach (var value in nextValues)
+                if (_items.TryGetValue(value, out var option)) _labels[value] = option;
+        }
+        else if (nextValues.Length > 0)
+        {
+            var selected = SelectionMembership.ForRepeatedLookup(nextValues, Choices.Count);
+            foreach (var option in Options)
+                if (selected.Contains(option.Value)) _labels[option.Value] = option;
+        }
         bool changed = !Values.SequenceEqual(nextValues);
         Values = nextValues;
         PruneLabels();
