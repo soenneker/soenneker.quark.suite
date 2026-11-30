@@ -96,6 +96,13 @@ export function initialize(element, options, dotNetRef) {
 
     const scrollElement = getScrollElement();
     const scrollTop = getScrollTop(scrollElement);
+    const scrollHeight = scrollElement.scrollHeight || document.documentElement.scrollHeight;
+    const clientHeight = scrollElement.clientHeight || window.innerHeight;
+    if (scrollTop + clientHeight >= scrollHeight - 2) {
+      setActiveSection(anchors[anchors.length - 1].getAttribute(anchorAttribute)?.replace("#", ""));
+      return;
+    }
+
     const viewport = scrollElement === document.documentElement || scrollElement === document.body;
     const containerTop = viewport ? 0 : scrollElement.getBoundingClientRect().top + scrollElement.clientTop;
     let activeIndex = 0;
@@ -118,13 +125,6 @@ export function initialize(element, options, dotNetRef) {
         minDelta = delta;
         activeIndex = index;
       }
-    }
-
-    const scrollHeight = scrollElement.scrollHeight || document.documentElement.scrollHeight;
-    const clientHeight = scrollElement.clientHeight || window.innerHeight;
-
-    if (scrollTop + clientHeight >= scrollHeight - 2) {
-      activeIndex = anchors.length - 1;
     }
 
     const sectionId = anchors[activeIndex]?.getAttribute(anchorAttribute)?.replace("#", "");

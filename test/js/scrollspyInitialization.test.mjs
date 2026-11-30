@@ -121,3 +121,15 @@ test('a nested scroll frame measures its container once across all anchors', t =
   assert.equal(anchors[20].getAttribute('data-active'), 'true');
   assert.equal(anchors[21].getAttribute('data-active'), null);
 });
+
+test("the bottom of the viewport activates the last anchor without measuring sections", t => {
+  const env = fixture(t);
+  const last = new ElementStub();
+  last.setAttribute("data-scrollspy-anchor", "last");
+  env.element.querySelectorAll = () => [env.anchor, last];
+  document.getElementById = () => assert.fail("queried a section at the bottom");
+  window.scrollY = 1398;
+  env.scroll();
+  assert.deepEqual(env.updates, [["HandleUpdate", "last"]]);
+  assert.equal(last.getAttribute("aria-current"), "location");
+});
