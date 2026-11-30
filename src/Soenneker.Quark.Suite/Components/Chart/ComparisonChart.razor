@@ -294,29 +294,28 @@
             foreach (var row in _staleRows)
                 _rowElements.Remove(row);
 
-            _staleRows.Clear();
+            bool animate = Animate;
+            Dictionary<string, ElementReference>? removed = null;
             foreach (var observed in _observedRows)
             {
-                if (!Animate || !_currentElements.TryGetValue(observed.Key, out var current) || current.Id != observed.Value.Id)
-                    _staleRows.Add(observed.Key);
-            }
-            foreach (var row in _staleRows)
-            {
-                await ComparisonChartInterop.Destroy(_observedRows[row]);
-                _observedRows.Remove(row);
+                if (!animate || !_currentElements.TryGetValue(observed.Key, out var current) || current.Id != observed.Value.Id)
+                    (removed ??= new())[observed.Value.Id] = observed.Value;
             }
 
-            if (Animate)
+            Dictionary<string, ElementReference>? added = null;
+            if (animate)
             {
                 foreach (var element in _currentElements)
                 {
-                    if (!_observedRows.ContainsKey(element.Key))
-                    {
-                        await ComparisonChartInterop.Initialize(element.Value);
-                        _observedRows.Add(element.Key, element.Value);
-                    }
+                    if (!_observedRows.TryGetValue(element.Key, out var previous) || previous.Id != element.Value.Id)
+                        (added ??= new())[element.Value.Id] = element.Value;
                 }
             }
+            if (added is null && removed is null) return;
+            await ComparisonChartInterop.UpdateRows(_tooltipPrefix, added, removed);
+            _observedRows.Clear();
+            if (animate)
+                foreach (var element in _currentElements) _observedRows.Add(element.Key, element.Value);
         }
     }
 
@@ -328,8 +327,8 @@
         {
             using (await _revealLock.Lock())
             {
-                foreach (var element in _observedRows.Values)
-                    await ComparisonChartInterop.Destroy(element);
+                if (_observedRows.Count > 0)
+                    await ComparisonChartInterop.UpdateRows(_tooltipPrefix, null, _observedRows.Values.ToDictionary(element => element.Id));
                 _observedRows.Clear();
             }
         }

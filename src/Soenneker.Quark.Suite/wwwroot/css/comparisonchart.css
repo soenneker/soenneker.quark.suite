@@ -113,17 +113,19 @@ tr:hover .comparison-tooltip, tr:focus-within .comparison-tooltip { display: blo
 .comparison[data-single=true][data-mirrored=false] .comparison-chart { padding-right: 72px; }
 @media (max-width: 600px) { .comparison[data-single=true][data-mirrored=false] .comparison-chart { padding-right: 56px; } }
 
-/* Hold entrance animations at their first frame until each row reaches the viewport. */
+/* Create entrance animations when a row enters the viewport. */
 @media (prefers-reduced-motion: no-preference) {
     .comparison[data-animated=true] tbody tr { animation: comparison-row .45s ease-out backwards; animation-delay: min(calc(var(--comparison-order) * 65ms), 260ms); }
+    .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]):not(:focus-within) { opacity: 0; }
     .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]),
-    .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]) :is(.comparison-bar, .comparison-range, .comparison-stem, .comparison-marker, .comparison-number) { animation-play-state: paused; }
+    .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]) :is(.comparison-bar, .comparison-range, .comparison-stem, .comparison-marker, .comparison-number) { animation-name: none; }
     .comparison[data-animated=true] tbody tr:focus-within,
     .comparison[data-animated=true] tbody tr:focus-within :is(.comparison-bar, .comparison-range, .comparison-stem, .comparison-marker, .comparison-number) { animation: none; }
 }
 [data-quark-motion="always"] > .comparison[data-animated=true] tbody tr { animation: comparison-row .45s ease-out backwards; animation-delay: min(calc(var(--comparison-order) * 65ms), 260ms); }
+[data-quark-motion="always"] > .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]):not(:focus-within) { opacity: 0; }
 [data-quark-motion="always"] > .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]),
-[data-quark-motion="always"] > .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]) :is(.comparison-bar, .comparison-range, .comparison-stem, .comparison-marker, .comparison-number) { animation-play-state: paused; }
+[data-quark-motion="always"] > .comparison[data-animated=true] tbody tr:not([data-scroll-reveal-state=visible]) :is(.comparison-bar, .comparison-range, .comparison-stem, .comparison-marker, .comparison-number) { animation-name: none; }
 [data-quark-motion="always"] > .comparison[data-animated=true] tbody tr:focus-within,
 [data-quark-motion="always"] > .comparison[data-animated=true] tbody tr:focus-within :is(.comparison-bar, .comparison-range, .comparison-stem, .comparison-marker, .comparison-number) { animation: none; }
 

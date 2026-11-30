@@ -20,8 +20,7 @@ public sealed class ComparisonChartTests : BunitContext
         var resources = JSInterop.SetupModule("./_content/Soenneker.Blazor.Utils.ResourceLoader/js/resourceloader.min.js");
         resources.SetupVoid("loadStyle", _ => true).SetVoidResult();
         var module = JSInterop.SetupModule("./_content/Soenneker.Quark.Suite/js/comparisonchartinterop.js");
-        module.SetupVoid("initialize", _ => true).SetVoidResult();
-        module.SetupVoid("destroy", _ => true).SetVoidResult();
+        module.SetupVoid("updateRows", _ => true).SetVoidResult();
     }
 
     [Test]
@@ -98,20 +97,19 @@ public sealed class ComparisonChartTests : BunitContext
     public async System.Threading.Tasks.Task Reveal_observers_survive_interaction_and_are_removed_when_animation_is_disabled()
     {
         var cut = Render<ComparisonChart>(p => p
-            .Add(c => c.Rows, [new() { Name = "Primary", Values = [50], Highlighted = true }])
+            .Add(c => c.Rows, Enumerable.Range(0, 100).Select(i => new ComparisonChartRow { Name = $"Row {i}", Values = [50] }).ToArray())
             .Add(c => c.Metrics, [new() { Name = "Score" }]));
 
-        JSInterop.Invocations["initialize"].Should().ContainSingle();
+        JSInterop.Invocations["updateRows"].Should().ContainSingle();
         cut.Find("tbody button").Click();
-        JSInterop.Invocations["initialize"].Should().ContainSingle();
-        JSInterop.Invocations["destroy"].Should().BeEmpty();
+        JSInterop.Invocations["updateRows"].Should().ContainSingle();
 
         cut.Render(p => p.Add(c => c.Animate, false));
-        JSInterop.Invocations["destroy"].Should().ContainSingle();
+        JSInterop.Invocations["updateRows"].Should().HaveCount(2);
         cut.Render(p => p.Add(c => c.Animate, true));
-        JSInterop.Invocations["initialize"].Should().HaveCount(2);
+        JSInterop.Invocations["updateRows"].Should().HaveCount(3);
         await cut.Instance.DisposeAsync();
-        JSInterop.Invocations["destroy"].Should().HaveCount(2);
+        JSInterop.Invocations["updateRows"].Should().HaveCount(4);
     }
 
     [Test]

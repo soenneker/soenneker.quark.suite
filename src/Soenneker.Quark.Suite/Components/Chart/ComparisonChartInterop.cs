@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,6 +43,17 @@ public sealed class ComparisonChartInterop : IComparisonChartInterop, IAsyncDisp
         {
             var module = await _moduleImportUtil.GetContentModuleReference(ModulePath, linked);
             await module.InvokeVoidWithContextAsync("destroy", linked, element);
+        }
+    }
+
+    public async ValueTask UpdateRows(string chartId, Dictionary<string, ElementReference>? added, Dictionary<string, ElementReference>? removed,
+        CancellationToken cancellationToken = default)
+    {
+        var linked = _cancellationScope.CancellationToken.Link(cancellationToken, out var source);
+        using (source)
+        {
+            var module = await _moduleImportUtil.GetContentModuleReference(ModulePath, linked);
+            await module.InvokeVoidWithContextAsync("updateRows", linked, chartId, added, removed);
         }
     }
 
