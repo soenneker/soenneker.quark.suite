@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../../src/Soenneker.Quark.Suite/wwwroot/js/nodeeditorinterop.js', import.meta.url), 'utf8');
 const editor = await import('data:text/javascript;base64,' + Buffer.from(source +
-  '\nexport { handlePointerDown, handleContextMenu, closeContextMenu, schedulePointerMove, handlePointerUp, cancelActiveInteraction, renderEditorFrame, scheduleEdgeUpdate, editors };').toString('base64'));
+  '\nexport { handleKeyDown, handlePointerDown, handleContextMenu, closeContextMenu, schedulePointerMove, handlePointerUp, cancelActiveInteraction, renderEditorFrame, scheduleEdgeUpdate, editors };').toString('base64'));
 
 function fixture(t, kind = 'node') {
   const frames = new Map(), timers = new Map(), calls = [], operations = [];
@@ -205,7 +205,7 @@ for (const [modifiers, expected] of [[{}, 'pan'], [{ shiftKey: true }, 'marquee'
   });
 }
 
-test('node context menu preserves multi-selection, deletes through callback, and dismisses', t => {
+test('node context menu deletes the selection and pastes at the clicked graph position', async t => {
   const { state, node, calls } = fixture(t);
   state.interaction = null;
   state.options.deleteKeyEnabled = state.options.commandShortcutsEnabled = true;
@@ -227,10 +227,76 @@ test('node context menu preserves multi-selection, deletes through callback, and
   editor.handleContextMenu(state, { target: { closest(selector) { return selector.includes("node-editor-node") ? node : null; } },
     clientX: 790, clientY: 590, preventDefault() {}, stopPropagation() {} });
   const menu = state.contextMenu;
-  assert.deepEqual(menu.children.map(item => item.textContent), ['Duplicate', 'Delete']);
+  assert.deepEqual(menu.children.map(item => item.textContent), ['Copy', 'Duplicate', 'Delete']);
   assert.equal(menu.style.left, '640px');
-  menu.children[1].listeners.click({ stopPropagation() {} });
+  menu.children[2].listeners.click({ stopPropagation() {} });
   assert.deepEqual(calls.at(-1), ['InvokeDeleteRequested', { nodeIds: ['a', 'b'], nodeId: 'a', edgeId: null }]);
   assert.equal(removed, true);
   assert.equal(state.contextMenu, null);
+
+  const openMenu = (targetNode, x, y) => editor.handleContextMenu(state, {
+    target: { closest: selector => selector.includes("node-editor-node") ? targetNode : null },
+    clientX: x, clientY: y, preventDefault() {}, stopPropagation() {}
+  });
+  openMenu(node, 100, 120);
+  state.contextMenu.children[0].listeners.click({ stopPropagation() {} });
+  state.panX = 10;
+  state.panY = 20;
+  state.zoom = 2;
+  openMenu(null, 110, 140);
+  assert.deepEqual(state.contextMenu.children.map(item => item.textContent), ['Paste', 'Fit view']);
+  state.contextMenu.children[0].listeners.click({ stopPropagation() {} });
+  assert.deepEqual(calls.at(-1), ['InvokeDuplicateAt', 'a', { x: 50, y: 60 }]);
+
+  state.root.dataset.clipboardEnabled = 'true';
+  openMenu(node, 100, 120);
+  state.contextMenu.children[0].listeners.click({ stopPropagation() {} });
+  assert.deepEqual(calls.at(-1), ['InvokeCopyRequested', ['a', 'b']]);
+  openMenu(null, 110, 140);
+  state.contextMenu.children[0].listeners.click({ stopPropagation() {} });
+  await state.pendingCopy;
+  assert.deepEqual(calls.at(-1), ['InvokePasteRequested', { x: 50, y: 60 }]);
+});
+
+test('layout storage preserves valid existing points, merges group moves and isolates keys', t => {
+  const entries = new Map([['first', '{"kept":[3,4],"invalid":[1,null]}']]);
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, value)
+  } });
+  t.after(() => { delete globalThis.localStorage; });
+  editor.saveLayout('first', [{ nodeId: 'a', x: -1, y: 2 }, { nodeId: 'b', x: 5, y: 6 }]);
+  assert.deepEqual(editor.loadLayout('first'), { kept: [3, 4], a: [-1, 2], b: [5, 6] });
+  assert.deepEqual(editor.loadLayout('other'), {});
+  entries.set('first', 'broken');
+  assert.deepEqual(editor.loadLayout('first'), {});
+  delete globalThis.localStorage;
+  editor.saveLayout('first', [{ nodeId: 'a', x: 1, y: 2 }]);
+  assert.deepEqual(editor.loadLayout('first'), {});
+});
+
+test('paste waits for a snapshot of the full selection and leaves text inputs alone', async t => {
+  const { state } = fixture(t);
+  state.root.dataset.clipboardEnabled = 'true';
+  state.options.commandShortcutsEnabled = true;
+  state.selectedNodeIds.add('b');
+  const calls = [];
+  let finishCopy;
+  state.dotNetRef.invokeMethodAsync = (...args) => {
+    calls.push(args);
+    return args[0] === 'InvokeCopyRequested' ? new Promise(resolve => { finishCopy = resolve; }) : Promise.resolve();
+  };
+  const press = (key, editing = false) => editor.handleKeyDown(state, {
+    key, ctrlKey: true, target: { closest: () => editing }, preventDefault() {}
+  });
+  press('c', true);
+  press('v', true);
+  assert.deepEqual(calls, []);
+  press('c');
+  state.selectedNodeIds.clear();
+  press('v');
+  assert.deepEqual(calls, [['InvokeCopyRequested', ['a', 'b']]]);
+  finishCopy();
+  await state.pendingCopy;
+  assert.deepEqual(calls[1], ['InvokePasteRequested', null]);
 });

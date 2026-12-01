@@ -302,6 +302,29 @@ function closeContextMenu(state, restoreFocus = false) {
     if (restoreFocus) state.root.focus({ preventScroll: true });
 }
 
+function copySelection(state) {
+    if (state.root.dataset.clipboardEnabled === "true") {
+        state.pendingCopy = state.dotNetRef.invokeMethodAsync("InvokeCopyRequested", [...state.selectedNodeIds]);
+        state.pendingCopy.catch(console.error);
+    } else {
+        state.copiedNodeId = state.selectedNodeId;
+    }
+}
+
+function canPaste(state) {
+    return state.root.dataset.clipboardEnabled === "true" ? !!state.pendingCopy : !!state.copiedNodeId;
+}
+
+function pasteSelection(state, point = null) {
+    if (state.root.dataset.clipboardEnabled === "true") {
+        state.pendingCopy.then(() => state.dotNetRef.invokeMethodAsync("InvokePasteRequested", point)).catch(console.error);
+    } else if (point) {
+        state.dotNetRef.invokeMethodAsync("InvokeDuplicateAt", state.copiedNodeId, point).catch(console.error);
+    } else {
+        state.dotNetRef.invokeMethodAsync("InvokeDuplicateRequested", state.copiedNodeId).catch(console.error);
+    }
+}
+
 function handleContextMenu(state, event) {
     if (event.target.closest("input,textarea,select,[contenteditable]:not([contenteditable='false']),[data-slot='node-editor-controls']")) return;
     const node = event.target.closest("[data-slot='node-editor-node']");
@@ -334,6 +357,12 @@ function handleContextMenu(state, event) {
         menu.append(button);
     };
     const invoke = (...args) => state.dotNetRef.invokeMethodAsync(...args).catch(console.error);
+    if (node && state.options.commandShortcutsEnabled)
+        add("Copy", () => copySelection(state));
+    if (state.options.commandShortcutsEnabled && canPaste(state)) {
+        const point = clientToGraph(state, event.clientX, event.clientY);
+        add("Paste", () => pasteSelection(state, point));
+    }
     if (node && state.options.commandShortcutsEnabled) {
         add("Duplicate", () => invoke("InvokeDuplicateRequested", node.dataset.nodeId));
     }
@@ -777,13 +806,13 @@ function handleKeyDown(state, event) {
 
         if (key === "c" && state.selectedNodeId) {
             event.preventDefault();
-            state.copiedNodeId = state.selectedNodeId;
+            copySelection(state);
             return;
         }
 
-        if (key === "v" && state.copiedNodeId) {
+        if (key === "v" && canPaste(state)) {
             event.preventDefault();
-            state.dotNetRef.invokeMethodAsync("InvokeDuplicateRequested", state.copiedNodeId).catch(console.error);
+            pasteSelection(state);
             return;
         }
     }
@@ -1791,4 +1820,27 @@ function round(value) {
 
 function clamp(value, minimum, maximum) {
     return Math.max(minimum, Math.min(maximum, value));
+}
+
+export function loadLayout(key) {
+    try {
+        const positions = JSON.parse(localStorage.getItem(key));
+        if (!positions || typeof positions !== "object" || Array.isArray(positions)) return {};
+        return Object.fromEntries(Object.entries(positions).filter(([, point]) =>
+            Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)));
+    } catch {
+        return {};
+    }
+}
+
+export function saveLayout(key, changes) {
+    const positions = Object.assign(Object.create(null), loadLayout(key));
+    for (const { nodeId, x, y } of changes) {
+        if (Number.isFinite(x) && Number.isFinite(y)) positions[nodeId] = [x, y];
+    }
+    try {
+        localStorage.setItem(key, JSON.stringify(positions));
+    } catch {
+        // The component keeps the current layout when browser storage is unavailable.
+    }
 }

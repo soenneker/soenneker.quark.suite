@@ -41,6 +41,12 @@ public interface INodeEditorInterop : IAsyncDisposable
     ValueTask Refresh(string id, NodeEditorOptions options, string? selectedNodeId, IReadOnlyList<string> selectedNodeIds, string? selectedEdgeId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Loads valid node positions from the browser for a layout key.</summary>
+    ValueTask<Dictionary<string, double[]>> LoadLayout(string key, CancellationToken cancellationToken = default);
+
+    /// <summary>Merges completed node moves into the browser layout for this key.</summary>
+    ValueTask SaveLayout(string key, NodeEditorNodePositionChangedEventArgs[] changes, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Changes the editor viewport scale by a relative amount.
     /// </summary>

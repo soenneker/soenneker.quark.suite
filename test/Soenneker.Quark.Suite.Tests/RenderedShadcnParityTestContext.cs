@@ -570,6 +570,12 @@ public sealed partial class RenderedShadcnParityTests : BunitContext
 
     private sealed class FakeNodeEditorInterop : INodeEditorInterop
     {
+        public ValueTask<Dictionary<string, double[]>> LoadLayout(string key, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new Dictionary<string, double[]>());
+
+        public ValueTask SaveLayout(string key, NodeEditorNodePositionChangedEventArgs[] changes, CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+
         public ValueTask Initialize(string id, NodeEditorOptions options, DotNetObjectReference<NodeEditor> callbackReference,
             CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 

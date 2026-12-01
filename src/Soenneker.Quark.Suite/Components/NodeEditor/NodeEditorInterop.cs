@@ -40,6 +40,21 @@ public sealed class NodeEditorInterop : INodeEditorInterop
         CancellationToken cancellationToken = default) =>
         Invoke("refresh", cancellationToken, id, JsonUtil.Serialize(options, QuarkInteropJsonContext.Default.NodeEditorOptions), selectedNodeId, JsonSerializer.SerializeToElement(selectedNodeIds, QuarkInteropJsonContext.Default.IReadOnlyListString), selectedEdgeId);
 
+    public async ValueTask<Dictionary<string, double[]>> LoadLayout(string key, CancellationToken cancellationToken = default)
+    {
+        var linked = _cancellationScope.CancellationToken.Link(cancellationToken, out var source);
+        using (source)
+        {
+            await _initializer.Init(linked);
+            var module = await _moduleImportUtil.GetContentModuleReference(_modulePath, linked);
+            var payload = await module.InvokeWithContextAsync<JsonElement>("loadLayout", linked, key);
+            return payload.Deserialize(QuarkInteropJsonContext.Default.DictionaryStringDoubleArray) ?? new();
+        }
+    }
+
+    public ValueTask SaveLayout(string key, NodeEditorNodePositionChangedEventArgs[] changes, CancellationToken cancellationToken = default) =>
+        Invoke("saveLayout", cancellationToken, key, JsonSerializer.SerializeToElement(changes, QuarkInteropJsonContext.Default.NodeEditorNodePositionChangedEventArgsArray));
+
     public ValueTask ZoomBy(string id, double delta, CancellationToken cancellationToken = default) =>
         Invoke("zoomBy", cancellationToken, id, delta);
 

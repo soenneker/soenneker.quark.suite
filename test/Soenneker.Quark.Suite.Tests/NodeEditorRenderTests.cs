@@ -35,6 +35,22 @@ public sealed partial class RenderedShadcnParityTests
     }
 
     [Test]
+    public async Task Node_editor_keeps_group_positions_when_the_consumer_rebuilds_nodes()
+    {
+        var cut = Render<NodeEditor>(p => p
+            .Add(c => c.LayoutStorageKey, "workflow")
+            .Add(c => c.Nodes, [new() { Id = "first" }, new() { Id = "second" }]));
+        await cut.InvokeAsync(() => cut.Instance.InvokeNodesMoved([
+            new() { NodeId = "first", X = 20, Y = 30 },
+            new() { NodeId = "second", X = 50, Y = 60 }
+        ]));
+
+        NodeEditorNodeModel[] rebuilt = [new() { Id = "first" }, new() { Id = "second" }];
+        cut.Render(p => p.Add(c => c.Nodes, rebuilt));
+        rebuilt.Select(node => (node.X, node.Y)).Should().Equal((20d, 30d), (50d, 60d));
+    }
+
+    [Test]
     public void Node_editor_exposes_a_configured_element_reference_for_focus()
     {
         ElementReference captured = default;

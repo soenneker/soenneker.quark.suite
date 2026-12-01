@@ -211,6 +211,11 @@
 </div>
 
 @code {
+    [Parameter] public string? LayoutStorageKey { get; set; }
+
+    private string? _loadedLayoutKey;
+    private Dictionary<string, double[]> _placements = new(StringComparer.Ordinal);
+
     [Parameter] public long? DataVersion { get; set; }
     private long? _validatedDataVersion;
     private IReadOnlyList<NodeEditorNodeModel>? _validatedNodes;
@@ -316,6 +321,10 @@
     [Parameter]
     public EventCallback OnRedoRequested { get; set; }
 
+    [Parameter] public EventCallback<IReadOnlyList<string>> OnCopyRequested { get; set; }
+
+    [Parameter] public EventCallback<NodeEditorGraphPoint?> OnPasteRequested { get; set; }
+
     [Parameter]
     public EventCallback<NodeEditorDuplicateRequest> OnDuplicateRequested { get; set; }
 
@@ -406,6 +415,7 @@
         attributes["tabindex"] = "0";
         attributes["aria-keyshortcuts"] = "Control+Z Meta+Z Control+Y Meta+Shift+Z Control+D Meta+D Control+C Meta+C Control+V Meta+V";
         attributes["data-initialized"] = _initialized.Value ? "true" : "false";
+        attributes["data-clipboard-enabled"] = OnCopyRequested.HasDelegate && OnPasteRequested.HasDelegate ? "true" : "false";
         attributes["data-drop-target"] = "false";
 
         const string prefix = "quark-node-editor isolate focus-visible:ring-2 focus-visible:ring-ring";
@@ -419,14 +429,26 @@
         if (_disposed.Read())
             return;
 
-        if (firstRender)
+        if (_loadedLayoutKey != LayoutStorageKey)
         {
-            await (_initializeTask ??= InitializeEditor());
+            var key = LayoutStorageKey;
+            var placements = string.IsNullOrEmpty(key) ? new() : await EditorInterop.LoadLayout(key);
+            if (_disposed.Read() || key != LayoutStorageKey)
+                return;
+
+            _loadedLayoutKey = key;
+            _placements = placements;
+            RefreshGraphKeys();
+            _localGeometryVersion++;
+            StateHasChanged();
             return;
         }
 
         if (!_initialized.Value)
+        {
+            await (_initializeTask ??= InitializeEditor());
             return;
+        }
 
         var refreshKey = ComputeInteropRefreshKey();
         if (_interopSynchronized.Value && refreshKey == _lastInteropRefreshKey)
@@ -446,6 +468,14 @@
         _lastInteropRefreshKey = ComputeInteropRefreshKey();
         _interopSynchronized.Value = true;
     }
+
+    [JSInvokable]
+    public Task InvokeCopyRequested(JsonElement payload) =>
+        OnCopyRequested.InvokeAsync(payload.Deserialize(QuarkInteropJsonContext.Default.StringArray) ?? []);
+
+    [JSInvokable]
+    public Task InvokePasteRequested(JsonElement? point) =>
+        OnPasteRequested.InvokeAsync(point?.Deserialize(QuarkInteropJsonContext.Default.NodeEditorGraphPoint));
 
     [JSInvokable]
     public Task InvokeNodeSelected(string? nodeId) =>
@@ -558,6 +588,7 @@
             node.Y = args.Y;
         }
 
+        await RememberPositions([args]);
         _announcement = $"Node {args.NodeId} moved";
         await OnNodePositionChanged.InvokeAsync(args);
         await NotifyGeometryChanged();
@@ -574,6 +605,7 @@
     /// <returns>A task representing the asynchronous operation.</returns>
     public async Task InvokeNodesMoved(NodeEditorNodePositionChangedEventArgs[] changes)
     {
+        await RememberPositions(changes);
         foreach (var args in changes)
         {
             if (_nodesById.TryGetValue(args.NodeId, out var node))
@@ -751,7 +783,13 @@
     /// <param name="nodeId">The identifier of the node to duplicate.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
     [JSInvokable]
-    public async Task InvokeDuplicateRequested(string nodeId)
+    public Task InvokeDuplicateRequested(string nodeId) => DuplicateNode(nodeId, null);
+
+    [JSInvokable]
+    public Task InvokeDuplicateAt(string nodeId, JsonElement point) =>
+        DuplicateNode(nodeId, point.Deserialize(QuarkInteropJsonContext.Default.NodeEditorGraphPoint));
+
+    private async Task DuplicateNode(string nodeId, NodeEditorGraphPoint? position)
     {
         _nodesById.TryGetValue(nodeId, out var node);
         if (node is null)
@@ -761,8 +799,8 @@
         await OnDuplicateRequested.InvokeAsync(new NodeEditorDuplicateRequest
         {
             NodeId = nodeId,
-            SuggestedX = node.X + Options.GridSize * 2,
-            SuggestedY = node.Y + Options.GridSize * 2
+            SuggestedX = position?.X ?? node.X + Options.GridSize * 2,
+            SuggestedY = position?.Y ?? node.Y + Options.GridSize * 2
         });
         await NotifyChanged();
     }
@@ -778,6 +816,20 @@
     /// <returns>A task representing the asynchronous operation.</returns>
     public Task InvokeViewportChanged(NodeEditorViewportChangedEventArgs args) =>
         OnViewportChanged.InvokeAsync(args);
+
+    private ValueTask RememberPositions(NodeEditorNodePositionChangedEventArgs[] changes)
+    {
+        if (string.IsNullOrEmpty(LayoutStorageKey) || LayoutStorageKey != _loadedLayoutKey)
+            return ValueTask.CompletedTask;
+
+        foreach (var change in changes)
+        {
+            ValidatePosition(change);
+            _placements[change.NodeId] = [change.X, change.Y];
+        }
+
+        return EditorInterop.SaveLayout(LayoutStorageKey, changes);
+    }
 
     private static void ValidatePosition(NodeEditorNodePositionChangedEventArgs args)
     {
@@ -959,6 +1011,7 @@
     protected override void ComputeRenderKeyCore(ref HashCode hashCode)
     {
         base.ComputeRenderKeyCore(ref hashCode);
+        hashCode.Add(LayoutStorageKey);
         hashCode.Add(NodeTemplate);
         hashCode.Add(OverlayContent);
         hashCode.Add(ConnectionValidator);
@@ -994,6 +1047,8 @@
         hashCode.Add(CanRedo);
         hashCode.Add(OnUndoRequested);
         hashCode.Add(OnRedoRequested);
+        hashCode.Add(OnCopyRequested);
+        hashCode.Add(OnPasteRequested);
         hashCode.Add(OnDuplicateRequested);
         hashCode.Add(OnEdgeLabelChanged);
         hashCode.Add(OnViewportChanged);
@@ -1076,6 +1131,7 @@
     {
         var hashCode = new HashCode();
         hashCode.Add(_localGeometryVersion);
+        hashCode.Add(LayoutStorageKey);
         hashCode.Add(NodeTemplate);
         hashCode.Add(SelectedNodeId);
         foreach (var nodeId in SelectedNodeIds)
@@ -1154,6 +1210,12 @@
 
             if (!double.IsFinite(node.X) || !double.IsFinite(node.Y))
                 throw new InvalidOperationException($"Node '{node.Id}' must have finite X and Y positions.");
+
+            if (LayoutStorageKey == _loadedLayoutKey && _placements.TryGetValue(node.Id, out var placement))
+            {
+                node.X = placement[0];
+                node.Y = placement[1];
+            }
 
             AddNodeToGraphKeys(ref renderHash, ref interopHash, node);
         }

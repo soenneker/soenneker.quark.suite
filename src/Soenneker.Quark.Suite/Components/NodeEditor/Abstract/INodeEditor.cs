@@ -11,6 +11,15 @@ namespace Soenneker.Quark;
 /// </summary>
 public interface INodeEditor : IElement
 {
+    /// <summary>Snapshots the selected nodes when copying. Supply together with OnPasteRequested to handle editor-local clipboard content.</summary>
+    EventCallback<IReadOnlyList<string>> OnCopyRequested { get; set; }
+
+    /// <summary>Pastes the copied selection at a context-menu graph position, or at a consumer-defined offset for keyboard paste.</summary>
+    EventCallback<NodeEditorGraphPoint?> OnPasteRequested { get; set; }
+
+    /// <summary>Gets or sets the optional browser storage key for manually positioned nodes.</summary>
+    string? LayoutStorageKey { get; set; }
+
     /// <summary>Gets or sets the graph revision. Increment after changing nodes, edges, handles, or state captured by NodeTemplate.</summary>
     /// <remarks>When supplied, unchanged graph references and revisions skip graph validation and retain render frames. Leave null to observe unversioned mutable data. NotifyChanged forces validation after local edits.</remarks>
     long? DataVersion { get; set; }

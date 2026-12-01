@@ -6,6 +6,7 @@ namespace Soenneker.Quark;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Dictionary<string, double>))]
+[JsonSerializable(typeof(Dictionary<string, double[]>))]
 [JsonSerializable(typeof(FloatingWindowOptions))]
 [JsonSerializable(typeof(FloatingWindowPosition))]
 [JsonSerializable(typeof(FloatingWindowSize))]
