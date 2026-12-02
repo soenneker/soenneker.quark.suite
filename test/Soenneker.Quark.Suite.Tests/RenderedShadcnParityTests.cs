@@ -11,6 +11,36 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public void Code_block_preserves_blank_lines_encodes_source_and_updates_line_numbers()
+    {
+        const string source = "<test>\n\n  text\n";
+        var block = Render<CodeBlock>(p => p.Add(c => c.Text, source).Add(c => c.Caption, "build.log"));
+        block.Find("pre").GetAttribute("aria-label").Should().Be("build.log");
+        block.Find("pre").GetAttribute("tabindex").Should().Be("0");
+        block.Find("code").TextContent.Should().Be(source);
+        block.FindAll("code test").Should().BeEmpty();
+        block.Render(p => p.Add(c => c.ShowLineNumbers, true));
+        block.FindAll("code [aria-hidden=true]").Select(n => n.TextContent).Should().Equal("1", "2", "3", "4");
+        block.Render(p => p.Add(c => c.Text, "new").Add(c => c.ShowLineNumbers, true));
+        block.Find("code").TextContent.Should().Be("1new");
+    }
+
+    [Test]
+    public void Conversation_components_render_documented_states_and_disclosures()
+    {
+        var bubble = Render<Bubble>(p => p.Add(c => c.AlignEnd, true).Add(c => c.Variant, BubbleVariant.Secondary)
+            .AddChildContent<BubbleContent>(content => content.AddChildContent("Hello")));
+        bubble.Find("[data-side=end][data-variant=secondary] [data-slot=bubble-content]").TextContent.Should().Be("Hello");
+        var marker = Render<Marker>(p => p.Add(c => c.Variant, MarkerVariant.Separator).AddChildContent("Yesterday"));
+        marker.Find("[data-variant=separator]").TextContent.Trim().Should().Be("Yesterday");
+        var trace = Render<Trace>(p => p.AddChildContent<TraceLine>(line => line
+            .Add(c => c.State, TraceState.Error).Add(c => c.Detail, b => b.AddContent(0, "Exit 1"))
+            .AddChildContent("Build")));
+        trace.Find("ol > li[data-state=error] details summary").TextContent.Should().Contain("Build");
+        trace.Find("[data-slot=trace-content]").TextContent.Should().Be("Exit 1");
+    }
+
+    [Test]
     public void Component_size_variants_use_enum_values_and_update_rendered_attributes()
     {
         var toggle = Render<Switch>(p => p.Add(c => c.SwitchSize, SwitchSize.Sm));

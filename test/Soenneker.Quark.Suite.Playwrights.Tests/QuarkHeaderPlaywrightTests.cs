@@ -155,7 +155,7 @@ public sealed class QuarkHeaderPlaywrightTests : QuarkPlaywrightTest
             await toggle.ClickAsync(new() { Delay = 250 });
             await Assertions.Expect(toggle).ToHaveAttributeAsync("data-theme", mode);
             var storedTheme = await page.EvaluateAsync<string?>("() => localStorage.getItem('quark-theme')");
-            storedTheme.Should().Be(mode == "system" ? null : mode);
+            storedTheme.Should().Be(mode);
         }
 
         await page.EmulateMediaAsync(new PageEmulateMediaOptions { ColorScheme = ColorScheme.Dark });

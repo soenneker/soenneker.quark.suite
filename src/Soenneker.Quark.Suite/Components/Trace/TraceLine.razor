@@ -1,0 +1,50 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<li @attributes="BuildAttributes()" data-slot="trace-line" data-state="@State.Value">
+    @if (Detail is null)
+    {
+        @Line
+    }
+    else
+    {
+        <details>
+            <summary class="cursor-pointer rounded-sm focus-visible:outline-2">@Line</summary>
+            <div data-slot="trace-content" class="ms-4 min-w-0 py-1">@Detail</div>
+        </details>
+    }
+</li>
+
+@code {
+    [Parameter] public TraceState State { get; set; } = TraceState.Completed;
+    [Parameter] public RenderFragment? Detail { get; set; }
+    [Parameter] public RenderFragment? IconContent { get; set; }
+    [Parameter] public string? StateLabel { get; set; }
+
+    private RenderFragment Line => @<span class="inline-flex items-baseline gap-2">
+        @if (IconContent is not null)
+        {
+            <span aria-hidden="true">@IconContent</span>
+        }
+        @ChildContent
+        @if (State != TraceState.Completed || StateLabel is not null)
+        {
+            <small>@(StateLabel ?? State.Value)</small>
+        }
+    </span>;
+
+    protected override void BuildDefaultClasses(ref PooledStringBuilder cls)
+    {
+        base.BuildDefaultClasses(ref cls);
+        AppendClass(ref cls, "min-w-0 text-sm");
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(State);
+        hc.Add(Detail);
+        hc.Add(IconContent);
+        hc.Add(StateLabel);
+    }
+}

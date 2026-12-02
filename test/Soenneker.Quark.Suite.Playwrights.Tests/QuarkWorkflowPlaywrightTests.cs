@@ -12,7 +12,7 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         await using var session = await CreateSession(cancellationToken: cancellationToken);
         var page = session.Page;
         await page.GotoAndWaitForReady($"{BaseUrl}components/rich-text-editor", p => p.Locator("[contenteditable='true']"));
-        var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Message", Exact = true });
+        var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Project update", Exact = true });
         await editor.FillAsync("A formatted update");
         await editor.PressAsync("ControlOrMeta+a");
         await page.GetByRole(AriaRole.Button, new() { Name = "Bold", Exact = true }).ClickAsync();
@@ -39,8 +39,9 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         await Assertions.Expect(grid.Locator("tbody tr")).ToHaveCountAsync(1);
         await grid.GetByRole(AriaRole.Textbox, new() { Name = "Name", Exact = true }).FillAsync("Last contact");
         await grid.GetByRole(AriaRole.Button, new() { Name = "Save view", Exact = true }).ClickAsync();
-        await page.ReloadAsync();
         var views = grid.GetByRole(AriaRole.Combobox, new() { Name = "Saved views", Exact = true });
+        await Assertions.Expect(views.Locator("option")).ToHaveCountAsync(2);
+        await page.ReloadAsync();
         await Assertions.Expect(views.Locator("option")).ToHaveCountAsync(2);
         await views.SelectOptionAsync(new SelectOptionValue { Label = "Last contact" });
         await Assertions.Expect(grid.Locator("tbody tr")).ToHaveCountAsync(1);
@@ -107,7 +108,8 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         await page.GetByRole(AriaRole.Button, new() { Name = "Mark all read", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Locator("[data-slot='notification-center'] [role='status']")).ToHaveTextAsync("0 Unread");
         await page.GetByRole(AriaRole.Button, new() { Name = "Load more", Exact = true }).ClickAsync();
-        await Assertions.Expect(page.Locator("[data-slot='notification-center'] article")).ToHaveCountAsync(10);
+        await Assertions.Expect(page.Locator("[data-slot='notification-center'] article")).ToHaveCountAsync(5);
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Load more", Exact = true })).ToHaveCountAsync(0);
         await page.GotoAndWaitForReady($"{BaseUrl}components/localization", p => p.Locator("[data-slot='filter-builder']"));
         await page.GetByRole(AriaRole.Button, new() { Name = "Español", Exact = true }).ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Añadir filtro", Exact = true })).ToBeVisibleAsync();
@@ -143,7 +145,7 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         await using var session = await CreateSession(cancellationToken: cancellationToken);
         var page = session.Page;
         await page.GotoAndWaitForReady($"{BaseUrl}components/rich-text-editor", p => p.Locator("[contenteditable='true']"));
-        var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Message", Exact = true });
+        var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Project update", Exact = true });
         await editor.FillAsync("Hello"); await editor.PressAsync("ControlOrMeta+a");
         var bold = page.GetByRole(AriaRole.Button, new() { Name = "Bold", Exact = true });
         await bold.ClickAsync();
@@ -160,7 +162,7 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         await using var session = await CreateSession(cancellationToken: cancellationToken);
         var page = session.Page;
         await page.GotoAndWaitForReady($"{BaseUrl}components/rich-text-editor", p => p.Locator("[contenteditable='true']"));
-        var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Message", Exact = true });
+        var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Project update", Exact = true });
         await editor.FillAsync("Website"); await editor.PressAsync("ControlOrMeta+a");
         await page.GetByRole(AriaRole.Button, new() { Name = "Link", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Textbox, new() { Name = "Link", Exact = true }).FillAsync("https://example.com/old");

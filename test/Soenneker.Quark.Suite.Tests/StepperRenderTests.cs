@@ -17,11 +17,12 @@ public sealed partial class RenderedShadcnParityTests
 
         var stepper = cut.Find("[data-slot='stepper']");
         stepper.TagName.Should().Be("DIV");
-        stepper.GetAttribute("role").Should().Be("tablist");
-        stepper.GetAttribute("aria-orientation").Should().Be("horizontal");
+        stepper.GetAttribute("role").Should().Be("group");
         stepper.GetAttribute("data-orientation").Should().Be("horizontal");
 
         var nav = cut.Find("[data-slot='stepper-nav']");
+        nav.GetAttribute("role").Should().Be("tablist");
+        nav.GetAttribute("aria-orientation").Should().Be("horizontal");
         nav.GetAttribute("data-state").Should().Be("2");
 
         var items = cut.FindAll("[data-slot='stepper-item']");
@@ -43,7 +44,7 @@ public sealed partial class RenderedShadcnParityTests
         cut.Find("[data-slot='stepper-title']").GetAttribute("class").Should().Contain("font-medium");
         cut.Find("[data-slot='stepper-description']").GetAttribute("class").Should().Contain("text-muted-foreground");
 
-        var content = cut.Find("[data-slot='stepper-content']");
+        var content = cut.Find("[data-slot='stepper-content']:not([hidden])");
         content.GetAttribute("role").Should().Be("tabpanel");
         content.GetAttribute("id").Should().Be(trigger.GetAttribute("aria-controls"));
         content.GetAttribute("aria-labelledby").Should().Be(trigger.GetAttribute("id"));

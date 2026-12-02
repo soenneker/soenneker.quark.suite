@@ -38,12 +38,12 @@ public sealed class QuarkStepperPlaywrightTests : QuarkPlaywrightTest
         var nav = stepper.Locator("[data-slot='stepper-nav']").First;
         var activeTrigger = stepper.Locator("[data-slot='stepper-trigger'][aria-selected='true']").First;
         var firstItem = stepper.Locator("[data-slot='stepper-item']").First;
-        var activeContent = stepper.Locator("[data-slot='stepper-content']").First;
+        var activeContent = stepper.Locator("[data-slot='stepper-content']:not([hidden])").First;
         var firstIndicator = stepper.Locator("[data-slot='stepper-indicator']").First;
         var firstSeparator = stepper.Locator("[data-slot='stepper-separator']").First;
 
         await Assertions.Expect(firstStepper).ToHaveAttributeAsync("data-orientation", "horizontal");
-        await Assertions.Expect(stepper).ToHaveAttributeAsync("role", "tablist");
+        await Assertions.Expect(stepper.Locator("[data-slot='stepper-nav']")).ToHaveAttributeAsync("role", "tablist");
         await Assertions.Expect(stepper).ToHaveAttributeAsync("data-orientation", "vertical");
         await Assertions.Expect(nav).ToHaveAttributeAsync("data-orientation", "vertical");
         await Assertions.Expect(stepper.Locator("[data-slot='stepper-item']")).ToHaveCountAsync(3);
@@ -64,13 +64,13 @@ public sealed class QuarkStepperPlaywrightTests : QuarkPlaywrightTest
         Math.Abs(separatorBox!.X + separatorBox.Width / 2 - (indicatorBox!.X + indicatorBox.Width / 2)).Should().BeLessThan(2);
 
         await stepper.GetByRole(AriaRole.Button, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Next$") }).ClickAsync();
-        await Assertions.Expect(stepper.Locator("[data-slot='stepper-content']").First).ToContainTextAsync("Business content");
+        await Assertions.Expect(stepper.Locator("[data-slot='stepper-content']:not([hidden])").First).ToContainTextAsync("Business content");
 
         await stepper.GetByRole(AriaRole.Button, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Back$") }).ClickAsync();
-        await Assertions.Expect(stepper.Locator("[data-slot='stepper-content']").First).ToContainTextAsync("Profile content");
+        await Assertions.Expect(stepper.Locator("[data-slot='stepper-content']:not([hidden])").First).ToContainTextAsync("Profile content");
 
         await stepper.GetByRole(AriaRole.Tab, new() { NameRegex = new System.Text.RegularExpressions.Regex("Verify") }).ClickAsync();
-        await Assertions.Expect(stepper.Locator("[data-slot='stepper-content']").First).ToContainTextAsync("Verify content");
+        await Assertions.Expect(stepper.Locator("[data-slot='stepper-content']:not([hidden])").First).ToContainTextAsync("Verify content");
 
         consoleErrors.Should().BeEmpty();
         pageErrors.Should().BeEmpty();

@@ -8,7 +8,7 @@
 </CascadingValue>
 
 @code {
-    private readonly string _instanceId = $"stepper-{Guid.NewGuid():N}";
+    private readonly string _instanceId = $"stepper-{Guid.NewGuid()}";
     private int _uncontrolledStep;
     private string? _uncontrolledValueKey;
     private int _stepValuesVersion;
@@ -244,8 +244,7 @@
     protected override void BuildAttributesCore(Dictionary<string, object> attributes)
     {
         base.BuildAttributesCore(attributes);
-        attributes["role"] = "tablist";
-        attributes["aria-orientation"] = ResolvedOrientation;
+        attributes.TryAdd("role", "group");
         attributes["data-orientation"] = ResolvedOrientation;
 
         if (Responsive)

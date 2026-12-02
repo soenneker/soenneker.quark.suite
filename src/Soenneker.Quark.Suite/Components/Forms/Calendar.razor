@@ -961,7 +961,7 @@ else
         {
             var dayOfWeek = culture.DateTimeFormat.GetDayName(date.DayOfWeek);
             var month = culture.DateTimeFormat.GetMonthName(date.Month);
-            return $"{dayOfWeek}, {month} {GetEnglishOrdinal(date.Day)}, {date.Year.ToString(CultureInfo.InvariantCulture)}";
+            return $"{dayOfWeek}, {month} {date.Day.ToString(culture)}, {date.Year.ToString(CultureInfo.InvariantCulture)}";
         }
 
         return date.ToString("D", culture);
@@ -999,24 +999,6 @@ else
                     destination[i] = (char) ('\u0660' + (character - '0'));
             }
         });
-    }
-
-    private static string GetEnglishOrdinal(int day)
-    {
-        var lastTwo = day % 100;
-        var lastDigit = day % 10;
-
-        var suffix = lastTwo is >= 11 and <= 13
-            ? "th"
-            : lastDigit switch
-            {
-                1 => "st",
-                2 => "nd",
-                3 => "rd",
-                _ => "th"
-            };
-
-        return day.ToString(CultureInfo.InvariantCulture) + suffix;
     }
 
     private int GetDayTabIndex(CalendarDayContext dayContext, Cell day)

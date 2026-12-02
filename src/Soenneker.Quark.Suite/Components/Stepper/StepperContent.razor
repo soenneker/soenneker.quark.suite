@@ -1,10 +1,12 @@
 @namespace Soenneker.Quark
 @inherits Soenneker.Quark.Element
 
-@if (ForceMount || IsActive)
-{
-    <div @attributes="BuildAttributes()">@ChildContent</div>
-}
+<div @attributes="BuildAttributes()">
+    @if (ForceMount || IsActive)
+    {
+        @ChildContent
+    }
+</div>
 
 @code {
     private string? _panelId;
@@ -42,7 +44,7 @@
         attributes["aria-labelledby"] = QuarkStringCache.Concat(ParentStepper?.IdPrefix ?? "stepper", "-tab-", ResolvedValue, ref _tabId);
         attributes["data-state"] = ParentStepper?.ActiveValue ?? "1";
 
-        if (!IsActive && ForceMount)
+        if (!IsActive)
         {
             attributes["hidden"] = QuarkAttributeValues.True;
             attributes["aria-hidden"] = "true";

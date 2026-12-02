@@ -48,8 +48,9 @@ internal sealed partial class ColorPickerCanvasGrid : ComponentBase, IAsyncDispo
             builder.AddAttribute(5, "style", cell.Style);
             builder.AddAttribute(6, "disabled", Disabled);
             builder.AddAttribute(7, "onclick", (_events[i] ??= new CellEvents(this, i)).Click);
+            builder.AddAttribute(8, "tabindex", i == 0 ? 0 : -1);
             if (i == 0)
-                builder.AddElementReferenceCapture(8, _captureElement ??= element => _cellElement = element);
+                builder.AddElementReferenceCapture(9, _captureElement ??= element => _cellElement = element);
             builder.CloseElement();
         }
     }

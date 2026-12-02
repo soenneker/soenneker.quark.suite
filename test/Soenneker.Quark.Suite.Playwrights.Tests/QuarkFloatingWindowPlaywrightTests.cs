@@ -180,6 +180,7 @@ public sealed class QuarkFloatingWindowPlaywrightTests : QuarkPlaywrightTest
         await Assertions.Expect(page.GetByTestId("a-show-count")).ToHaveTextAsync("2");
 
         await page.GetByTestId("toggle-draggable").ClickAsync();
+        await window.EvaluateAsync("element => Promise.all(element.getAnimations().map(animation => animation.finished))");
         var disabledStart = await window.BoundingBoxAsync();
         var titleBox = await titleBar.BoundingBoxAsync();
         disabledStart.Should().NotBeNull();

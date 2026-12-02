@@ -90,6 +90,6 @@ public sealed class QuarkCollapsePlaywrightTests : QuarkPlaywrightTest
         await collapse.EvaluateAsync("el => el.getAnimations().forEach(animation => animation.finish())");
         var size = await collapse.EvaluateAsync<double>("(el, horizontal) => el.getBoundingClientRect()[horizontal ? 'width' : 'height']", horizontal);
         size.Should().BeLessThan(1);
-        await Assertions.Expect(collapse).ToHaveAttributeAsync("inert", "true");
+        await Assertions.Expect(collapse).ToHaveJSPropertyAsync("inert", true);
     }
 }

@@ -1,7 +1,7 @@
 @namespace Soenneker.Quark
 @inherits Soenneker.Quark.Element
 
-<nav @attributes="BuildAttributes()">@ChildContent</nav>
+<div @attributes="BuildAttributes()">@ChildContent</div>
 
 @code {
     private static readonly CssValue<DisplayBuilder> _defaultDisplay = Quark.Display.InlineFlex;
@@ -39,6 +39,10 @@
     protected override void BuildAttributesCore(Dictionary<string, object> attributes)
     {
         base.BuildAttributesCore(attributes);
+        attributes["role"] = "tablist";
+        attributes["aria-orientation"] = ParentStepper?.ResolvedOrientation ?? "horizontal";
+        if (ParentStepper?.AriaLabel is { } label)
+            attributes.TryAdd("aria-label", label);
         attributes["data-state"] = ParentStepper?.ActiveValue ?? "1";
         attributes["data-orientation"] = ParentStepper?.ResolvedOrientation ?? "horizontal";
     }

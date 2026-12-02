@@ -32,13 +32,13 @@
 
     @if (shouldRenderAutocomplete)
     {
-        <div data-slot="tag-input-autocomplete" role="listbox" class="@GetAutocompleteClass()">
+        <div id="@ListId" data-slot="tag-input-autocomplete" role="listbox" class="@GetAutocompleteClass()">
             @for (var index = 0; index < filteredAutocompleteOptions.Count; index++)
             {
                 var option = filteredAutocompleteOptions[index];
                 var optionView = GetOptionView(option, index);
                 var preset = TagPresetSelector?.Invoke(option);
-                <button type="button" data-slot="tag-input-autocomplete-item" data-active="@(index == _activeAutocompleteIndex ? "true" : "false")" role="option" aria-selected="@(index == _activeAutocompleteIndex ? "true" : "false")" @onmousedown:preventDefault="true" class="relative flex w-full cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent hover:text-accent-foreground data-[active=true]:bg-accent data-[active=true]:text-accent-foreground" @onclick="optionView.Click">
+                <button type="button" id="@($"{ListId}-{index}")" data-slot="tag-input-autocomplete-item" data-active="@(index == _activeAutocompleteIndex ? "true" : "false")" role="option" aria-selected="@(index == _activeAutocompleteIndex ? "true" : "false")" @onmousedown:preventDefault="true" class="relative flex w-full cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent hover:text-accent-foreground data-[active=true]:bg-accent data-[active=true]:text-accent-foreground" @onclick="optionView.Click">
                     <Span @key="(option, preset)" DataSlot="tag-input-autocomplete-tag" Preset="preset" Class="@GetTagClass(preset is null)">@option</Span>
                 </button>
             }
@@ -374,7 +374,7 @@
         builder.AddAttribute(13, "type", "text");
         builder.AddAttribute(14, "autocomplete", "off");
         builder.AddAttribute(15, "placeholder", Values.Length == 0 || !InlineTags ? EffectivePlaceholder : string.Empty);
-        builder.AddAttribute(16, "aria-expanded", shouldRenderAutocomplete ? "true" : "false");
+        builder.AddAttribute(16, "aria-expanded", EnableAutocomplete ? (shouldRenderAutocomplete ? "true" : "false") : null);
         builder.AddAttribute(17, "aria-autocomplete", EnableAutocomplete ? "list" : "none");
         builder.AddAttribute(18, "disabled", Disabled || IsFull);
         builder.AddAttribute(19, "readonly", ReadOnly);
@@ -384,11 +384,17 @@
         builder.AddAttribute(23, "aria-describedby", AriaDescribedBy);
         builder.AddAttribute(24, "class", "min-w-24 flex-1 bg-transparent px-1 py-1 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed");
         builder.AddAttribute(25, "aria-labelledby", AriaLabelledBy);
-        builder.AddElementReferenceCapture(26, _captureInput ??= CaptureInput);
+        builder.AddAttribute(26, "role", EnableAutocomplete ? "combobox" : null);
+        builder.AddAttribute(27, "aria-controls", shouldRenderAutocomplete ? ListId : null);
+        builder.AddAttribute(28, "aria-activedescendant", shouldRenderAutocomplete && _activeAutocompleteIndex >= 0 ? $"{ListId}-{_activeAutocompleteIndex}" : null);
+        builder.AddElementReferenceCapture(29, _captureInput ??= CaptureInput);
         builder.CloseElement();
 
         builder.CloseElement();
     };
+
+    private string? _listId;
+    private string ListId => _listId ??= $"tag-options-{Guid.NewGuid()}";
 
     private RenderFragment RenderTagList() => _tagListFragment ??= builder =>
     {

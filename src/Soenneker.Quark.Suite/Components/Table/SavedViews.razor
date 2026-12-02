@@ -64,7 +64,7 @@
         try { snapshot = Clone(QuarkViewValidation.Normalize(State, Fields, FieldAliases)); _invalid = false; }
         catch (JsonException exception) { ReportError(exception, "save view"); _invalid = true; return; }
         var existing = Views.FirstOrDefault(v => string.Equals(v.Name, _name.Trim(), StringComparison.OrdinalIgnoreCase));
-        var saved = new QuarkSavedView(existing?.Id ?? Guid.NewGuid().ToString("N"), _name.Trim(), snapshot);
+        var saved = new QuarkSavedView(existing?.Id ?? Guid.NewGuid().ToString(), _name.Trim(), snapshot);
         if (await Persist(Views.Where(v => v.Id != saved.Id).Append(saved).ToArray())) _selected = saved.Id;
     }
     private async Task Delete() { if (await Persist(Views.Where(v => v.Id != _selected).ToArray())) { _selected = null; _name = ""; } }

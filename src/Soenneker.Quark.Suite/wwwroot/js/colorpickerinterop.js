@@ -182,6 +182,31 @@ function wireCanvas(canvas, dotNetRef) {
     }
   };
 
+  // Keep one tab stop in the palette. Enter and Space retain the native button behavior.
+  const keyDown = event => {
+    const cell = event.target.closest?.("[data-slot='color-picker-canvas-cell']");
+    if (!cell || event.altKey || event.ctrlKey || event.metaKey) return;
+    const cells = canvas.querySelectorAll("[data-slot='color-picker-canvas-cell']");
+    const index = Array.prototype.indexOf.call(cells, cell);
+    const columns = 11;
+    const rowStart = index - index % columns;
+    let next;
+    switch (event.key) {
+      case "ArrowLeft": next = Math.max(rowStart, index - 1); break;
+      case "ArrowRight": next = Math.min(rowStart + columns - 1, index + 1); break;
+      case "ArrowUp": next = Math.max(index % columns, index - columns); break;
+      case "ArrowDown": next = Math.min(cells.length - columns + index % columns, index + columns); break;
+      case "Home": next = rowStart; break;
+      case "End": next = rowStart + columns - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    cell.tabIndex = -1;
+    cells[next].tabIndex = 0;
+    cells[next].focus();
+  };
+
+  canvas.addEventListener("keydown", keyDown);
   canvas.addEventListener("pointerdown", pointerDown);
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("pointerup", stopDragging);
@@ -196,6 +221,7 @@ function wireCanvas(canvas, dotNetRef) {
       canvas.releasePointerCapture(pointerId);
     }
     pointerId = null;
+    canvas.removeEventListener("keydown", keyDown);
     canvas.removeEventListener("pointerdown", pointerDown);
     canvas.removeEventListener("pointermove", pointerMove);
     canvas.removeEventListener("pointerup", stopDragging);

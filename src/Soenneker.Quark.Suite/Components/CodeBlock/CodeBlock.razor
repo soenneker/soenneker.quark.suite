@@ -1,0 +1,88 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<figure @attributes="BuildAttributes()" data-slot="code-block">
+    @if (!string.IsNullOrWhiteSpace(Caption) || ShowCopy || Actions is not null)
+    {
+        <figcaption class="flex items-center gap-2 border-b px-3 py-1.5">
+            <span class="min-w-0 flex-1 truncate">@Caption</span>
+            @Actions
+            @if (ShowCopy)
+            {
+                <CopyButton Text="@Text" CopyLabel="@CopyLabel" />
+            }
+        </figcaption>
+    }
+    <pre role="region" aria-label="@(string.IsNullOrWhiteSpace(Caption) ? ContentLabel : Caption)" dir="ltr" tabindex="0" class="m-0 overflow-auto rounded-sm p-3 focus-visible:outline-2 @(Wrap ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre")"><code>@if (!ShowLineNumbers && LineTemplate is null)
+        {
+            @Text
+        }
+        else
+        {
+            @for (var i = 0; i < _lines.Length; i++)
+            {
+                if (i > 0)
+                {
+                    @("\n")
+                }
+                if (ShowLineNumbers)
+                {
+                    <span aria-hidden="true" class="me-3 inline-block min-w-4 text-end select-none">@(i + 1)</span>
+                }
+                if (LineTemplate is null)
+                {
+                    @_lines[i]
+                }
+                else
+                {
+                    @LineTemplate(new CodeBlockLine(i + 1, _lines[i]))
+                }
+            }
+        }</code></pre>
+    @ChildContent
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = string.Empty;
+    [Parameter] public string? Caption { get; set; }
+    [Parameter] public string ContentLabel { get; set; } = "Code";
+    [Parameter] public string CopyLabel { get; set; } = "Copy code";
+    [Parameter] public bool ShowCopy { get; set; } = true;
+    [Parameter] public bool Wrap { get; set; }
+    [Parameter] public bool ShowLineNumbers { get; set; }
+    [Parameter] public RenderFragment<CodeBlockLine>? LineTemplate { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private string? _splitText;
+    private string[] _lines = [];
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        if ((ShowLineNumbers || LineTemplate is not null) && _splitText != Text)
+        {
+            _splitText = Text;
+            _lines = Text.ReplaceLineEndings("\n").Split('\n');
+        }
+    }
+
+    protected override void BuildDefaultClasses(ref PooledStringBuilder cls)
+    {
+        base.BuildDefaultClasses(ref cls);
+        AppendClass(ref cls, "m-0 min-w-0 max-w-full rounded-md border bg-muted/40 text-sm");
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Text);
+        hc.Add(Caption);
+        hc.Add(ContentLabel);
+        hc.Add(CopyLabel);
+        hc.Add(ShowCopy);
+        hc.Add(Wrap);
+        hc.Add(ShowLineNumbers);
+        hc.Add(LineTemplate);
+        hc.Add(Actions);
+    }
+}

@@ -165,8 +165,7 @@ export function refresh(id, optionsJson, selectedNodeId, selectedNodeIds, select
     focusEdgeLabelEditor(state);
 
     state.nodeElements.forEach(node => {
-        node.dataset.selected = state.selectedNodeIds.has(node.dataset.nodeId) ? "true" : "false";
-        node.setAttribute("aria-selected", node.dataset.selected);
+        setNodeSelection(node, state.selectedNodeIds.has(node.dataset.nodeId));
     });
 
     state.resizeObserver?.disconnect();
@@ -288,6 +287,16 @@ export function destroy(id) {
     state.root.classList.remove("cursor-grabbing");
     hideSelectionRectangle(state);
     editors.delete(id);
+}
+
+function setNodeSelection(node, selected) {
+    node.dataset.selected = selected ? "true" : "false";
+    const description = node.dataset.nodeDescription;
+    if (selected || description) {
+        node.setAttribute("aria-description", selected ? (description ? "Selected. " + description : "Selected") : description);
+    } else {
+        node.removeAttribute("aria-description");
+    }
 }
 
 function closeContextMenu(state, restoreFocus = false) {
@@ -1206,8 +1215,7 @@ function setSelectedNodes(state, nodeIds) {
     }
     state.selectedEdgeId = null;
     state.nodeElements.forEach(node => {
-        node.dataset.selected = state.selectedNodeIds.has(node.dataset.nodeId) ? "true" : "false";
-        node.setAttribute("aria-selected", node.dataset.selected);
+        setNodeSelection(node, state.selectedNodeIds.has(node.dataset.nodeId));
     });
     applyEdgeSelectionAppearance(state);
 }
@@ -1221,8 +1229,7 @@ function selectEdge(state, edgeId) {
     state.selectedNodeIds.clear();
     state.selectedEdgeId = edgeId;
     state.nodeElements.forEach(node => {
-        node.dataset.selected = "false";
-        node.setAttribute("aria-selected", "false");
+        setNodeSelection(node, false);
     });
     applyEdgeSelectionAppearance(state);
     state.dotNetRef.invokeMethodAsync("InvokeEdgeSelected", edgeId).catch(console.error);

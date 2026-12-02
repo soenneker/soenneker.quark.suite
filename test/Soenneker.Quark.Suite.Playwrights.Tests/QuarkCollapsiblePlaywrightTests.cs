@@ -104,7 +104,7 @@ public sealed class QuarkCollapsiblePlaywrightTests : QuarkPlaywrightTest
         var radiusX = settingsSection.Locator("#radius-top-left");
         var radiusY = settingsSection.Locator("#radius-top-right");
         var radiusBottomLeft = settingsSection.Locator("#radius-bottom-left");
-        var trigger = settingsSection.Locator("[data-slot='collapsible-trigger']").First;
+        var trigger = settingsSection.GetByRole(AriaRole.Button, new() { Name = "Additional corner radii", Exact = true });
 
         await Assertions.Expect(radiusX).ToHaveValueAsync("0");
         await Assertions.Expect(radiusY).ToHaveValueAsync("0");

@@ -32,6 +32,10 @@ public static class DocsNavigation
 
     public static IReadOnlyList<NavigationItem> ComponentLinks { get; } =
     [
+        new("Bubble", ComponentRoute("bubble"), IsNew: true),
+        new("Code Block", ComponentRoute("code-block"), IsNew: true),
+        new("Marker", ComponentRoute("marker"), IsNew: true),
+        new("Trace", ComponentRoute("trace"), IsNew: true),
         new("Filter Builder", ComponentRoute("filter-builder"), IsNew: true),
         new("Query Input", ComponentRoute("query-input"), IsNew: true),
         new("Rich Text Editor", ComponentRoute("rich-text-editor"), IsNew: true),

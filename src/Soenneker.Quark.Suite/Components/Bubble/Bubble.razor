@@ -1,0 +1,22 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<div @attributes="BuildAttributes()" data-slot="bubble" data-side="@(AlignEnd ? "end" : "start")" data-variant="@Variant.Value">@ChildContent</div>
+
+@code {
+    [Parameter] public BubbleVariant Variant { get; set; } = BubbleVariant.Primary;
+    [Parameter] public bool AlignEnd { get; set; }
+
+    protected override void BuildDefaultClasses(ref PooledStringBuilder cls)
+    {
+        base.BuildDefaultClasses(ref cls);
+        AppendClass(ref cls, "group/bubble relative flex w-fit max-w-4/5 min-w-0 flex-col gap-1 data-[side=end]:ms-auto data-[side=start]:me-auto data-[variant=ghost]:max-w-full");
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Variant);
+        hc.Add(AlignEnd);
+    }
+}

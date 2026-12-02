@@ -27,7 +27,7 @@
 
     @if (!_initialized.Value)
     {
-        <pre aria-label="@AriaLabel" style="position:absolute;inset:0;margin:0;overflow:hidden;white-space:pre;padding:10px;font:14px/20px monospace;pointer-events:none">@Text</pre>
+        <pre role="group" aria-label="@AriaLabel" style="position:absolute;inset:0;margin:0;overflow:hidden;white-space:pre;padding:10px;font:14px/20px monospace;pointer-events:none">@Text</pre>
     }
     <div @ref="_container" @attributes="BuildContainerAttributes()" @onfocusout="(_cachedHandleAutoSaveBlurDelegate ??= HandleAutoSaveBlur)"></div>
     @if (AutoSave && OnAutoSave is not null && ShowAutoSaveStatus)
@@ -440,7 +440,9 @@
     protected override void BuildAttributesCore(Dictionary<string, object> attrs)
     {
         base.BuildAttributesCore(attrs);
-        // Not used on wrapper div; still apply base surface/interactive attributes
+        attrs.Remove("readonly");
+        if (attrs.ContainsKey("aria-label") || attrs.ContainsKey("aria-labelledby"))
+            attrs.TryAdd("role", "group");
     }
 
     private Dictionary<string, object> BuildContainerAttributes()

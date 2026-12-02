@@ -1,0 +1,28 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<div @attributes="BuildAttributes()" data-slot="marker" data-variant="@Variant.Value">
+    @if (IconContent is not null)
+    {
+        <span data-slot="marker-icon" aria-hidden="true">@IconContent</span>
+    }
+    <span data-slot="marker-content">@ChildContent</span>
+</div>
+
+@code {
+    [Parameter] public MarkerVariant Variant { get; set; } = MarkerVariant.Default;
+    [Parameter] public RenderFragment? IconContent { get; set; }
+
+    protected override void BuildDefaultClasses(ref PooledStringBuilder cls)
+    {
+        base.BuildDefaultClasses(ref cls);
+        AppendClass(ref cls, "flex items-center gap-2 text-sm data-[variant=border]:border-b data-[variant=border]:pb-2 data-[variant=separator]:before:flex-1 data-[variant=separator]:before:border-t data-[variant=separator]:after:flex-1 data-[variant=separator]:after:border-t");
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Variant);
+        hc.Add(IconContent);
+    }
+}

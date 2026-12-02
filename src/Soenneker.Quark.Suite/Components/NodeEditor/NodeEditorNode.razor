@@ -54,7 +54,12 @@
         attributes["data-disabled"] = Node.Disabled ? "true" : "false";
         attributes["data-selectable"] = Node.Selectable ? "true" : "false";
         attributes["data-selected"] = Selected ? "true" : "false";
-        attributes["aria-selected"] = Selected ? "true" : "false";
+        attributes.TryAdd("role", "group");
+        attributes.TryGetValue("aria-description", out var description);
+        if (description is not null)
+            attributes["data-node-description"] = description;
+        if (Selected)
+            attributes["aria-description"] = description is null ? "Selected" : $"Selected. {description}";
         attributes["aria-keyshortcuts"] = "Enter Space ArrowUp ArrowRight ArrowDown ArrowLeft Delete Backspace";
         attributes["tabindex"] = Node.Selectable && !Node.Disabled ? "0" : "-1";
 

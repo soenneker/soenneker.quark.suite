@@ -34,7 +34,7 @@ else if (!hasData)
 }
 else
 {
-    <svg viewBox="0 0 800 320" class="w-full" role="group" aria-label="@(AriaLabel ?? Type.ToString())">
+    <svg viewBox="0 0 800 320" class="w-full" role="group" aria-label="@(AriaLabel ?? "Chart data")">
         @if (Type == ChartType.Scatter || Type == ChartType.Bubble)
         {
             var xmin = points.Min(p => p.Point.X);
@@ -55,7 +55,7 @@ else
             {
                 var description = $"{Series[indices[r]].Name}: ({Options.FormatValue(p.X)}, {Options.FormatValue(p.Y)})";
                 if (Type == ChartType.Bubble) description += $", size {Options.FormatValue(p.Size)}";
-                <circle cx="@ChartNumberFormatting.Format(76 + 670 * ChartNumberFormatting.Fraction(p.X,xmin,xmax))" cy="@ChartNumberFormatting.Format(256 - 214 * ChartNumberFormatting.Fraction(p.Y,ymin,ymax))" r="@ChartNumberFormatting.Format(Type == ChartType.Bubble ? 20 * Math.Sqrt(p.Size / largest) : 4)" fill="@Color(indices[r],Series[indices[r]])" fill-opacity=".75" tabindex="0" aria-label="@description"><title>@description</title></circle>
+                <circle cx="@ChartNumberFormatting.Format(76 + 670 * ChartNumberFormatting.Fraction(p.X,xmin,xmax))" cy="@ChartNumberFormatting.Format(256 - 214 * ChartNumberFormatting.Fraction(p.Y,ymin,ymax))" r="@ChartNumberFormatting.Format(Type == ChartType.Bubble ? 20 * Math.Sqrt(p.Size / largest) : 4)" fill="@Color(indices[r],Series[indices[r]])" fill-opacity=".75" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
             }
         }
         else if (Type == ChartType.Radar)
@@ -78,7 +78,7 @@ else
                 var complete = row.Values.Count == columns && row.Values.All(v => v.HasValue && double.IsFinite(v.Value));
                 if (complete)
                 {
-                    <polygon tabindex="0" aria-label="@($"{row.Name}: {string.Join(", ", row.Values.Select((v,i) => $"{Label(i)} {Options.FormatValue(v!.Value)}"))}")" points="@string.Join(" ", row.Values.Select((v,i) => Polar(i,columns,ChartNumberFormatting.Fraction(v!.Value,lo,hi))))" fill="@Color(indices[r],row)" fill-opacity=".15" stroke="@Color(indices[r],row)" stroke-width="2" />
+                    <polygon tabindex="0" role="img" aria-label="@($"{row.Name}: {string.Join(", ", row.Values.Select((v,i) => $"{Label(i)} {Options.FormatValue(v!.Value)}"))}")" points="@string.Join(" ", row.Values.Select((v,i) => Polar(i,columns,ChartNumberFormatting.Fraction(v!.Value,lo,hi))))" fill="@Color(indices[r],row)" fill-opacity=".15" stroke="@Color(indices[r],row)" stroke-width="2" />
                 }
                 if (complete && !(row.ShowPoints ?? Options.ShowPoints)) continue;
                 foreach (int col in Enumerable.Range(0, row.Values.Count))
@@ -86,7 +86,7 @@ else
                     if (row.Values[col] is not double value || !double.IsFinite(value)) continue;
                     var radius = 110 * ChartNumberFormatting.Fraction(value,lo,hi);
                     var description = $"{row.Name}, {Label(col)}: {Options.FormatValue(value)}";
-                    <circle cx="@ChartNumberFormatting.Format(400+radius*Math.Cos(Angle(col,columns)))" cy="@ChartNumberFormatting.Format(160+radius*Math.Sin(Angle(col,columns)))" r="4" fill="@Color(indices[r],row)" tabindex="0" aria-label="@description"><title>@description</title></circle>
+                    <circle cx="@ChartNumberFormatting.Format(400+radius*Math.Cos(Angle(col,columns)))" cy="@ChartNumberFormatting.Format(160+radius*Math.Sin(Angle(col,columns)))" r="4" fill="@Color(indices[r],row)" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
                 }
             }
         }
@@ -107,7 +107,7 @@ else
             foreach (var c in cells)
             {
                 var description = $"{Series[indices[c.Row]].Name}, {Label(c.Col)}: {Options.FormatValue(c.Value)}";
-                <rect x="@ChartNumberFormatting.Format(120+c.Col*w)" y="@ChartNumberFormatting.Format(20+c.Row*h)" width="@ChartNumberFormatting.Format(w)" height="@ChartNumberFormatting.Format(h)" stroke="var(--background)" fill="@Color(0)" fill-opacity="@ChartNumberFormatting.Format(.12+.88*ChartNumberFormatting.Fraction(c.Value,lo,hi))" tabindex="0" aria-label="@description"><title>@description</title></rect>
+                <rect x="@ChartNumberFormatting.Format(120+c.Col*w)" y="@ChartNumberFormatting.Format(20+c.Row*h)" width="@ChartNumberFormatting.Format(w)" height="@ChartNumberFormatting.Format(h)" stroke="var(--background)" fill="@Color(0)" fill-opacity="@ChartNumberFormatting.Format(.12+.88*ChartNumberFormatting.Fraction(c.Value,lo,hi))" tabindex="0" role="img" aria-label="@description"><title>@description</title></rect>
             }
         }
         else if (Type == ChartType.Treemap || Type == ChartType.Funnel)
@@ -145,7 +145,7 @@ else
                     var b = 280 * (stages[Math.Min(i+1,stages.Length-1)].Value/max);
                     var top = 12 + i*h;
                     var description = $"{Label(stage.Col)}: {Options.FormatValue(stage.Value)}";
-                    <polygon points="@Coords(485-a,top,485+a,top,485+b,top+h,485-b,top+h)" fill="@Color(i)" stroke="var(--background)" tabindex="0" aria-label="@description"><title>@description</title></polygon>
+                    <polygon points="@Coords(485-a,top,485+a,top,485+b,top+h,485-b,top+h)" fill="@Color(i)" stroke="var(--background)" tabindex="0" role="img" aria-label="@description"><title>@description</title></polygon>
                     <ChartSvgLabel X="8" Y="@(top+h/2)" Anchor="start" Text="@description" />
                 }
             }
@@ -188,7 +188,7 @@ else
                     (low,high) = (start,end);
                     description = $"{name}: change {Options.FormatValue(cells[i].Value)}, total {Options.FormatValue(end)}";
                 }
-                <g tabindex="0" aria-label="@description">
+                <g tabindex="0" role="img" aria-label="@description">
                     <title>@description</title>
                     @if (box || candle)
                     {
