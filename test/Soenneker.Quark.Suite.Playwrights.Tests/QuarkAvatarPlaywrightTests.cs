@@ -39,7 +39,7 @@ public sealed class QuarkAvatarPlaywrightTests : QuarkPlaywrightTest
     {
         await using var session = await CreateSession(cancellationToken: cancellationToken);
         var page = session.Page;
-        await page.RouteAsync("https://github.com/shadcn.png", route => route.FulfillAsync(new RouteFulfillOptions
+        await page.RouteAsync("**/img/avatars/shadcn.jpg", route => route.FulfillAsync(new RouteFulfillOptions
         {
             ContentType = "image/png",
             Body = "invalid image"

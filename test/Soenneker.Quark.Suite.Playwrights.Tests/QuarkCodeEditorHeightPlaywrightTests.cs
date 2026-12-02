@@ -40,7 +40,9 @@ public sealed class QuarkCodeEditorHeightPlaywrightTests(QuarkPlaywrightHost hos
         await using var session = await CreateSession(cancellationToken: cancellationToken);
         var page = session.Page;
         await page.GotoAndWaitForReady($"{BaseUrl}components/codeeditors",
-            static p => p.Locator("[data-slot='code-editor'] .monaco-editor").First);
+            static p => p.Locator("[data-slot='code-editor']").First);
+        await page.Locator("[data-slot='code-editor']").First.ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(page.Locator("[data-slot='code-editor'] .monaco-editor").First).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         var editor = page.Locator("[data-slot='code-editor']").First;
         var input = editor.GetByRole(AriaRole.Textbox).First;
@@ -64,7 +66,9 @@ public sealed class QuarkCodeEditorHeightPlaywrightTests(QuarkPlaywrightHost hos
         var page = session.Page;
         await page.Context.GrantPermissionsAsync(["clipboard-read", "clipboard-write"]);
         await page.GotoAndWaitForReady($"{BaseUrl}components/codeeditors",
-            static p => p.Locator("[data-slot='code-editor'] .monaco-editor").First);
+            static p => p.Locator("[data-slot='code-editor']").First);
+        await page.Locator("[data-slot='code-editor']").First.ScrollIntoViewIfNeededAsync();
+        await Assertions.Expect(page.Locator("[data-slot='code-editor'] .monaco-editor").First).ToBeVisibleAsync(new() { Timeout = 20000 });
         var copy = page.Locator("[class~='group/code-editor']").First.GetByRole(AriaRole.Button);
         await copy.ClickAsync();
         await Assertions.Expect(copy).ToHaveAttributeAsync("aria-label", "Copied!");

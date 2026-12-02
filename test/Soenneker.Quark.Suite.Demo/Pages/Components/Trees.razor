@@ -105,20 +105,25 @@
                      Code="@PermissionsCode"
                      CodeLanguage="razor">
             <Div Width="Width.IsFull" Margin="Margin.OnX.Auto" MaxWidth="MaxWidth.IsXs">
-                <Tree Indent="22" ToggleIconType="TreeToggleIconType.PlusMinus" AriaLabel="Permissions">
+                <Tree Indent="22" ToggleIconType="TreeToggleIconType.PlusMinus" AriaLabel="Permissions" aria-multiselectable="true">
                     @foreach (var item in GetPermissionNodes())
                     {
                         <TreeItem @key="item.Node.Id"
                                   Level="@item.Level" Visible="@item.Visible"
                                   Folder="@item.Node.HasChildren"
                                   Expanded="@_expandedPermissions.Contains(item.Node.Id)"
+                                  aria-checked="@(_checkedPermissions.Contains(item.Node.Id) ? "true" : "false")"
                                   Selected="@_checkedPermissions.Contains(item.Node.Id)"
                                   Click="@(_ => OnPermissionNodeClick(item.Node))"
                                   KeyDown="@(e => OnPermissionNodeKeyDown(item.Node, e))">
-                            <TreeItemLabel>
-                                <Check TValue="bool"
-                                       Checked="@_checkedPermissions.Contains(item.Node.Id)"
-                                       CheckedChanged="@(value => OnPermissionCheckedChanged(item.Node, value))" />
+                            <TreeItemLabel ShowToggleIcon="false">
+                                @if (item.Node.HasChildren)
+                                {
+                                    <span aria-hidden="true" class="inline-flex size-6 items-center justify-center" @onclick="() => ToggleExpanded(item.Node, _expandedPermissions)" @onclick:stopPropagation="true">
+                                        <Icon Name="@(_expandedPermissions.Contains(item.Node.Id) ? LucideIcon.Minus : LucideIcon.Plus)" />
+                                    </span>
+                                }
+                                <Icon Name="@(_checkedPermissions.Contains(item.Node.Id) ? LucideIcon.SquareCheck : LucideIcon.Square)" aria-hidden="true" />
                                 @item.Node.Name
                             </TreeItemLabel>
                         </TreeItem>
@@ -267,24 +272,15 @@
 
     private Task OnPermissionNodeClick(TreeDemoNode node)
     {
-        if (node.HasChildren)
-            ToggleExpanded(node, _expandedPermissions);
-        else
-            SetPermission(node, !_checkedPermissions.Contains(node.Id));
+        SetPermission(node, !_checkedPermissions.Contains(node.Id));
 
         return Task.CompletedTask;
     }
 
-    private Task OnPermissionCheckedChanged(TreeDemoNode node, bool value)
-    {
-        SetPermission(node, value);
-        return Task.CompletedTask;
-    }
-
-    private Task OnCrmNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedCrm, () => _selectedCrmId = node.Id);
-    private Task OnProjectNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedProject, () => _selectedProjectId = node.Id);
-    private Task OnFileNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedFiles, () => _selectedFileId = node.Id);
-    private Task OnPermissionNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedPermissions, () => SetPermission(node, !_checkedPermissions.Contains(node.Id)));
+    private Task OnCrmNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedCrm);
+    private Task OnProjectNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedProject);
+    private Task OnFileNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedFiles);
+    private Task OnPermissionNodeKeyDown(TreeDemoNode node, KeyboardEventArgs args) => HandleTreeKey(node, args, _expandedPermissions);
 
     private static void ToggleOrSelect(TreeDemoNode node, ISet<string> expanded, ref string? selectedId)
     {
@@ -300,19 +296,12 @@
             expanded.Remove(node.Id);
     }
 
-    private Task HandleTreeKey(TreeDemoNode node, KeyboardEventArgs args, ISet<string> expanded, Action select)
+    private Task HandleTreeKey(TreeDemoNode node, KeyboardEventArgs args, ISet<string> expanded)
     {
-        if (!node.HasChildren && args.Key is "Enter" or " " or "Spacebar")
-            select();
-        else if (node.HasChildren && args.Key is "Enter" or " " or "Spacebar" or "ArrowRight" or "ArrowLeft")
-        {
-            if (args.Key == "ArrowRight")
-                expanded.Add(node.Id);
-            else if (args.Key == "ArrowLeft")
-                expanded.Remove(node.Id);
-            else
-                ToggleExpanded(node, expanded);
-        }
+        if (node.HasChildren && args.Key == "ArrowRight")
+            expanded.Add(node.Id);
+        else if (node.HasChildren && args.Key == "ArrowLeft")
+            expanded.Remove(node.Id);
 
         return Task.CompletedTask;
     }
@@ -428,20 +417,25 @@
 
     private const string PermissionsCode =
 @"<Div Width=""Width.IsFull"" Margin=""Margin.OnX.Auto"" MaxWidth=""MaxWidth.IsXs"">
-    <Tree Indent=""22"" ToggleIconType=""TreeToggleIconType.PlusMinus"" AriaLabel=""Permissions"">
+    <Tree Indent=""22"" ToggleIconType=""TreeToggleIconType.PlusMinus"" AriaLabel=""Permissions"" aria-multiselectable=""true"">
         @foreach (var item in GetPermissionNodes())
         {
             <TreeItem @key=""item.Node.Id""
                       Level=""@item.Level"" Visible=""@item.Visible""
                       Folder=""@item.Node.HasChildren""
                       Expanded=""@_expandedPermissions.Contains(item.Node.Id)""
-                      Selected=""@_checkedPermissions.Contains(item.Node.Id)""
+                      aria-checked=""@(_checkedPermissions.Contains(item.Node.Id) ? ""true"" : ""false"")""
+                                  Selected=""@_checkedPermissions.Contains(item.Node.Id)""
                       Click=""@(_ => OnPermissionNodeClick(item.Node))""
                       KeyDown=""@(e => OnPermissionNodeKeyDown(item.Node, e))"">
-                <TreeItemLabel>
-                    <Check TValue=""bool""
-                           Checked=""@_checkedPermissions.Contains(item.Node.Id)""
-                           CheckedChanged=""@(value => OnPermissionCheckedChanged(item.Node, value))"" />
+                <TreeItemLabel ShowToggleIcon=""false"">
+                                @if (item.Node.HasChildren)
+                                {
+                                    <span aria-hidden=""true"" class=""inline-flex size-6 items-center justify-center"" @onclick=""() => ToggleExpanded(item.Node, _expandedPermissions)"" @onclick:stopPropagation=""true"">
+                                        <Icon Name=""@(_expandedPermissions.Contains(item.Node.Id) ? LucideIcon.Minus : LucideIcon.Plus)"" />
+                                    </span>
+                                }
+                                <Icon Name=""@(_checkedPermissions.Contains(item.Node.Id) ? LucideIcon.SquareCheck : LucideIcon.Square)"" aria-hidden=""true"" />
                     @item.Node.Name
                 </TreeItemLabel>
             </TreeItem>

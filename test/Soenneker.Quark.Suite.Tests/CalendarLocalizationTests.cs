@@ -54,7 +54,7 @@ public sealed partial class RenderedShadcnParityTests
         var cut = Render<Calendar>(parameters => parameters
             .Add(component => component.DisplayMonth, new DateOnly(2026, 5, 1)));
 
-        var navClass = cut.Find("nav.rdp-nav").GetAttribute("class")!;
+        var navClass = cut.Find("[role=group].rdp-nav").GetAttribute("class")!;
 
         navClass.Should().Contain("absolute");
         navClass.Should().Contain("top-0");

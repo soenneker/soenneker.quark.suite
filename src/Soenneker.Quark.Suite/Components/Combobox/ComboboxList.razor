@@ -79,7 +79,19 @@
         try { await _virtualItems.ScrollToItemAsync(index); }
         catch (OperationCanceledException) { } // A newer navigation supersedes an in-flight scroll.
     }
-    public void Dispose() => ParentCombobox?.ClearVirtualOptions(this);
+    [CascadingParameter] private ComboboxContent? Popup { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Popup?.RegisterList(this);
+    }
+
+    public void Dispose()
+    {
+        Popup?.UnregisterList(this);
+        ParentCombobox?.ClearVirtualOptions(this);
+    }
     public override async ValueTask DisposeAsync() { Dispose(); await base.DisposeAsync(); }
 
     private static readonly CssValue<OverflowBuilder> _defaultOverflowY = Quark.Overflow.Y.Auto;
@@ -106,6 +118,17 @@
     protected override void BuildAttributesCore(Dictionary<string, object> attributes)
     {
         base.BuildAttributesCore(attributes);
+
+        if (Popup is not null && ParentCombobox is not null)
+        {
+            attributes["role"] = "listbox";
+            attributes["id"] = ParentCombobox.ContentId;
+            attributes["data-state"] = "open";
+            if (!attributes.ContainsKey("aria-labelledby"))
+                attributes.TryAdd("aria-label", ParentCombobox.AriaLabel ?? "Options");
+            if (ParentCombobox.Multiple)
+                attributes["aria-multiselectable"] = "true";
+        }
 
         var empty = ParentCombobox?.HasVisibleItems != true;
 

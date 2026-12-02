@@ -2,10 +2,16 @@
 @inherits Soenneker.Quark.Element
 @using Soenneker.Bradix
 
-<HoverCardContent Align="@Align"
-                  SideOffset="@SideOffset"
-                  Attributes="@BuildAttributes()"
-                  ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+@if (ParentCitation?.IsActivated == true)
+{
+    <PopoverContent Align="@Align" SideOffset="@SideOffset" Slot="citation-content"
+                    Attributes="@BuildAttributes()" ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+}
+else
+{
+    <HoverCardContent Align="@Align" SideOffset="@SideOffset"
+                      Attributes="@BuildAttributes()" ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+}
 
 @code {
     private static readonly CssValue<DisplayBuilder> _defaultDisplay = Quark.Display.Flex;
@@ -16,6 +22,8 @@
     private static readonly CssValue<BorderColorBuilder> _defaultBorderColor = Quark.BorderColor.Border;
     private static readonly CssValue<PaddingBuilder> _defaultPadding = Quark.Padding.Is0;
     private string? _lastBuiltClass;
+
+    [CascadingParameter] private Citation? ParentCitation { get; set; }
 
     [Parameter]
     public Alignment Align { get; set; } = Alignment.Center;

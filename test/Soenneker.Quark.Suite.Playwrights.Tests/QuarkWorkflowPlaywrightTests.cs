@@ -15,6 +15,8 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Project update", Exact = true });
         await editor.FillAsync("A formatted update");
         await editor.PressAsync("ControlOrMeta+a");
+        if (await editor.EvaluateAsync<bool>("() => document.queryCommandState('bold')"))
+            await editor.PressAsync("ControlOrMeta+b");
         await page.GetByRole(AriaRole.Button, new() { Name = "Bold", Exact = true }).ClickAsync();
         await Assertions.Expect(page.Locator("[role='document'] strong, [role='document'] b")).ToHaveTextAsync("A formatted update");
         var safe = await page.EvaluateAsync<bool>("""
@@ -42,6 +44,7 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         var views = grid.GetByRole(AriaRole.Combobox, new() { Name = "Saved views", Exact = true });
         await Assertions.Expect(views.Locator("option")).ToHaveCountAsync(2);
         await page.ReloadAsync();
+        await views.WaitForAsync();
         await Assertions.Expect(views.Locator("option")).ToHaveCountAsync(2);
         await views.SelectOptionAsync(new SelectOptionValue { Label = "Last contact" });
         await Assertions.Expect(grid.Locator("tbody tr")).ToHaveCountAsync(1);
@@ -88,15 +91,15 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
     {
         await using var session = await CreateSession(cancellationToken: cancellationToken);
         var page = session.Page;
-        await page.GotoAndWaitForReady($"{BaseUrl}components/scheduler", p => p.Locator("[data-slot='scheduler']"));
+        await page.GotoAndWaitForReady($"{BaseUrl}components/scheduler", p => p.Locator("[data-booking='false']"));
         await page.GetByRole(AriaRole.Button, new() { Name = "New event", Exact = true }).ClickAsync();
         await page.GetByLabel("Title", new() { Exact = true }).FillAsync("Planning session");
         await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
-        await Assertions.Expect(page.Locator("[data-slot='scheduler']")).ToContainTextAsync("Planning session");
+        await Assertions.Expect(page.Locator("[data-booking='false']")).ToContainTextAsync("Planning session");
         await page.GetByRole(AriaRole.Button, new() { NameRegex = new System.Text.RegularExpressions.Regex(@"^\d.*Planning session$") }).ClickAsync();
         await page.GetByLabel("Title", new() { Exact = true }).FillAsync("Updated session");
         await page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).ClickAsync();
-        await Assertions.Expect(page.Locator("[data-slot='scheduler']")).ToContainTextAsync("Updated session");
+        await Assertions.Expect(page.Locator("[data-booking='false']")).ToContainTextAsync("Updated session");
     }
 
     [Test]
@@ -147,6 +150,8 @@ public sealed class QuarkWorkflowPlaywrightTests(QuarkPlaywrightHost host) : Qua
         await page.GotoAndWaitForReady($"{BaseUrl}components/rich-text-editor", p => p.Locator("[contenteditable='true']"));
         var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Project update", Exact = true });
         await editor.FillAsync("Hello"); await editor.PressAsync("ControlOrMeta+a");
+        if (await editor.EvaluateAsync<bool>("() => document.queryCommandState('bold')"))
+            await editor.PressAsync("ControlOrMeta+b");
         var bold = page.GetByRole(AriaRole.Button, new() { Name = "Bold", Exact = true });
         await bold.ClickAsync();
         await Assertions.Expect(bold).ToHaveAttributeAsync("aria-pressed", "true");

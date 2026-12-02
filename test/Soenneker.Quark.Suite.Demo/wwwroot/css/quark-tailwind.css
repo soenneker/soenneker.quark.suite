@@ -76,7 +76,6 @@
     --color-rose-500: oklch(64.5% 0.246 16.439);
     --color-rose-600: oklch(58.6% 0.253 17.585);
     --color-rose-700: oklch(51.4% 0.222 16.935);
-    --color-gray-500: oklch(55.1% 0.027 264.364);
     --color-neutral-300: oklch(87% 0 none);
     --color-neutral-800: oklch(26.9% 0 none);
     --color-black: #000;
@@ -370,6 +369,9 @@
   }
   .end-4 {
     inset-inline-end: calc(var(--spacing) * 4);
+  }
+  .end-7 {
+    inset-inline-end: calc(var(--spacing) * 7);
   }
   .end-8 {
     inset-inline-end: calc(var(--spacing) * 8);
@@ -1411,6 +1413,9 @@
   .min-h-\[800px\] {
     min-height: 800px;
   }
+  .min-h-\[calc\(25px\/var\(--node-editor-zoom\,1\)\)\] {
+    min-height: calc(25px / var(--node-editor-zoom,1));
+  }
   .min-h-\[var\(--console-height-small\)\] {
     min-height: var(--console-height-small);
   }
@@ -1425,6 +1430,9 @@
   }
   .w-\(--cell-size\) {
     width: var(--cell-size);
+  }
+  .w-\(--line-number-width\) {
+    width: var(--line-number-width);
   }
   .w-\(--sidebar-width\) {
     width: var(--sidebar-width);
@@ -1765,9 +1773,6 @@
   .min-w-0 {
     min-width: 0px;
   }
-  .min-w-4 {
-    min-width: calc(var(--spacing) * 4);
-  }
   .min-w-5 {
     min-width: calc(var(--spacing) * 5);
   }
@@ -1818,6 +1823,9 @@
   }
   .min-w-\[120px\] {
     min-width: 120px;
+  }
+  .min-w-\[calc\(25px\/var\(--node-editor-zoom\,1\)\)\] {
+    min-width: calc(25px / var(--node-editor-zoom,1));
   }
   .min-w-\[calc\(var\(--anchor-width\)\+--spacing\(7\)\)\] {
     min-width: calc(var(--anchor-width) + calc(var(--spacing) * 7));
@@ -2739,6 +2747,12 @@
   .bg-accent {
     background-color: var(--accent);
   }
+  .bg-accent\/10 {
+    background-color: var(--accent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--accent) 10%, transparent);
+    }
+  }
   .bg-accent\/50 {
     background-color: var(--accent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -2756,6 +2770,9 @@
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-amber-500) 10%, transparent);
     }
+  }
+  .bg-amber-800 {
+    background-color: var(--color-amber-800);
   }
   .bg-background {
     background-color: var(--background);
@@ -2882,6 +2899,9 @@
   }
   .bg-green-600 {
     background-color: var(--color-green-600);
+  }
+  .bg-green-700 {
+    background-color: var(--color-green-700);
   }
   .bg-indigo-500\/10 {
     background-color: color-mix(in srgb, oklch(58.5% 0.233 277.117) 10%, transparent);
@@ -3032,6 +3052,12 @@
   }
   .bg-secondary {
     background-color: var(--secondary);
+  }
+  .bg-secondary\/10 {
+    background-color: var(--secondary);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--secondary) 10%, transparent);
+    }
   }
   .bg-sidebar {
     background-color: var(--sidebar);
@@ -3799,9 +3825,6 @@
       color: color-mix(in oklab, var(--foreground) 80%, transparent);
     }
   }
-  .text-gray-500 {
-    color: var(--color-gray-500);
-  }
   .text-green-400 {
     color: var(--color-green-400);
   }
@@ -3852,6 +3875,9 @@
   }
   .text-red-600 {
     color: var(--color-red-600);
+  }
+  .text-red-700 {
+    color: var(--color-red-700);
   }
   .text-rose-600 {
     color: var(--color-rose-600);
@@ -4684,9 +4710,6 @@
   }
   :is(:where(.group)[data-shell="navigation"] .group-data-\[shell\=navigation\]\:pb-6) {
     padding-bottom: calc(var(--spacing) * 6);
-  }
-  :is(:where(.group\/bubble)[data-side="end"] .group-data-\[side\=end\]\/bubble\:self-end) {
-    align-self: flex-end;
   }
   :is(:where(.group)[data-side="left"] .group-data-\[side\=left\]\:-right-4) {
     right: calc(var(--spacing) * -4);
@@ -5609,12 +5632,19 @@
     outline-style: var(--tw-outline-style);
     outline-width: 2px;
   }
+  .focus-visible\:-outline-offset-2:focus-visible {
+    outline-offset: calc(2px * -1);
+  }
   .focus-visible\:outline-ring:focus-visible {
     outline-color: var(--ring);
   }
   .focus-visible\:outline-none:focus-visible {
     --tw-outline-style: none;
     outline-style: none;
+  }
+  .focus-visible\:outline-solid:focus-visible {
+    --tw-outline-style: solid;
+    outline-style: solid;
   }
   :is(.\*\:focus-visible\:relative > *):focus-visible {
     position: relative;
@@ -5754,12 +5784,6 @@
   .has-disabled\:cursor-not-allowed:has(:disabled) {
     cursor: not-allowed;
   }
-  .has-disabled\:bg-input\/50:has(:disabled) {
-    background-color: var(--input);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--input) 50%, transparent);
-    }
-  }
   .has-disabled\:opacity-50:has(:disabled) {
     opacity: 50%;
   }
@@ -5871,6 +5895,12 @@
   }
   .has-data-\[variant\=inset\]\:bg-sidebar:has([data-variant="inset"]) {
     background-color: var(--sidebar);
+  }
+  .has-\[\[data-slot\=input-group-control\]\:disabled\]\:bg-input\/50:has(:is([data-slot=input-group-control]:disabled)) {
+    background-color: var(--input);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--input) 50%, transparent);
+    }
   }
   .has-\[\[data-slot\=input-group-control\]\:focus-visible\]\:border-ring:has(:is([data-slot=input-group-control]:focus-visible)) {
     border-color: var(--ring);
@@ -6039,6 +6069,9 @@
   }
   .aria-disabled\:pointer-events-none[aria-disabled="true"] {
     pointer-events: none;
+  }
+  .aria-disabled\:cursor-not-allowed[aria-disabled="true"] {
+    cursor: not-allowed;
   }
   .aria-disabled\:opacity-50[aria-disabled="true"] {
     opacity: 50%;
@@ -6297,8 +6330,14 @@
   .data-\[align\=end\]\:items-end[data-align="end"] {
     align-items: flex-end;
   }
+  .data-\[align\=end\]\:self-end[data-align="end"] {
+    align-self: flex-end;
+  }
   .data-\[align\=start\]\:items-start[data-align="start"] {
     align-items: flex-start;
+  }
+  .data-\[align\=start\]\:self-start[data-align="start"] {
+    align-self: flex-start;
   }
   .data-\[at-capacity\=true\]\:border-muted-foreground\/35[data-at-capacity="true"] {
     border-color: var(--muted-foreground);
@@ -6677,6 +6716,9 @@
   }
   .data-\[side\=top\]\:top-0[data-side="top"] {
     top: 0px;
+  }
+  .data-\[side\=top\]\:order-first[data-side="top"] {
+    order: -9999;
   }
   .data-\[side\=top\]\:h-auto[data-side="top"] {
     height: auto;
@@ -7651,6 +7693,10 @@
     .max-sm\:left-0\! {
       left: 0px !important;
     }
+    .max-sm\:size-6 {
+      width: calc(var(--spacing) * 6);
+      height: calc(var(--spacing) * 6);
+    }
     .max-sm\:h-dvh\! {
       height: 100dvh !important;
     }
@@ -8474,6 +8520,9 @@
   .dark\:text-amber-400:is(.dark *) {
     color: var(--color-amber-400);
   }
+  .dark\:text-black:is(.dark *) {
+    color: var(--color-black);
+  }
   .dark\:text-blue-300:is(.dark *) {
     color: var(--color-blue-300);
   }
@@ -8624,12 +8673,6 @@
       background-color: color-mix(in oklab, var(--background) 10%, transparent);
     }
   }
-  .dark\:has-disabled\:bg-input\/80:is(.dark *):has(:disabled) {
-    background-color: var(--input);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--input) 80%, transparent);
-    }
-  }
   .dark\:has-aria-invalid\:border-destructive\/50:is(.dark *):has([aria-invalid="true"]) {
     border-color: var(--destructive);
     @supports (color: color-mix(in lab, red, red)) {
@@ -8640,6 +8683,12 @@
     --tw-ring-color: var(--destructive);
     @supports (color: color-mix(in lab, red, red)) {
       --tw-ring-color: color-mix(in oklab, var(--destructive) 40%, transparent);
+    }
+  }
+  .dark\:has-\[\[data-slot\=input-group-control\]\:disabled\]\:bg-input\/80:is(.dark *):has(:is([data-slot=input-group-control]:disabled)) {
+    background-color: var(--input);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--input) 80%, transparent);
     }
   }
   .dark\:has-\[\[data-slot\]\[aria-invalid\=true\]\]\:ring-destructive\/40:is(.dark *):has(:is([data-slot][aria-invalid=true])) {
@@ -9416,10 +9465,10 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.50 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.50 0.21 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);

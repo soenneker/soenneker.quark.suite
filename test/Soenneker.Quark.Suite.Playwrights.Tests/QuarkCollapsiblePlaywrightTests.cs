@@ -35,6 +35,8 @@ public sealed class QuarkCollapsiblePlaywrightTests : QuarkPlaywrightTest
 
         await Assertions.Expect(outlineTab).ToHaveAttributeAsync("aria-selected", "true");
         await Assertions.Expect(explorerTab).ToHaveAttributeAsync("aria-selected", "false");
+        await Assertions.Expect(fileTreeSection.GetByRole(AriaRole.Tabpanel, new() { Name = "Outline", Exact = true })).ToBeVisibleAsync();
+        await explorerTab.ClickAsync();
         await Assertions.Expect(fileTreeSection.GetByText("components", new LocatorGetByTextOptions { Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(fileTreeSection.GetByText("LoginForm", new LocatorGetByTextOptions { Exact = true })).Not.ToBeVisibleAsync();
     }

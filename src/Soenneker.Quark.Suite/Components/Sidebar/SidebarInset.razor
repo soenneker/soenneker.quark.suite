@@ -1,11 +1,25 @@
 @namespace Soenneker.Quark
 @inherits Soenneker.Quark.Element
 
-<main @attributes="BuildAttributes()">
-    @ChildContent
-</main>
+@if (MainLandmark)
+{
+    <main @attributes="BuildAttributes()">@ChildContent</main>
+}
+else
+{
+    <div @attributes="BuildAttributes()">@ChildContent</div>
+}
 
 @code {
+    /// <summary>Render the page's main landmark. Disable when composing the sidebar inside an existing main region.</summary>
+    [Parameter] public bool MainLandmark { get; set; } = true;
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(MainLandmark);
+    }
+
     private static readonly CssValue<MinWidthBuilder> _staticCss0 = Quark.MinWidth.Is0;
     private static readonly CssValue<PositionBuilder> _defaultPosition = Quark.Position.Relative;
     private static readonly CssValue<DisplayBuilder> _defaultDisplay = Quark.Display.Flex;

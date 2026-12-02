@@ -59,7 +59,7 @@
                 }
             </section>
         }
-        <aside class="min-w-0 space-y-3 border-b p-4 sm:border-b-0 sm:border-e lg:p-5">
+        <div class="min-w-0 space-y-3 border-b p-4 sm:border-b-0 sm:border-e lg:p-5">
             <div class="flex items-center justify-between gap-2">
                 <span class="text-base font-semibold">@CalendarMonth.ToString("Y", Text.Culture)</span>
                 <div class="flex items-center gap-1">
@@ -92,7 +92,7 @@
             <button type="button" class="@($"{ControlClass} w-full justify-center")" @onclick="Today">@Text["Today"]</button>
             <div class="border-t pt-4 text-xs leading-relaxed text-muted-foreground">@TimeZone.DisplayName</div>
             }
-        </aside>
+        </div>
         @if (BookingMode)
         {
             <section class="flex min-w-0 flex-col items-stretch gap-3 p-4 lg:p-5" aria-label="Available times">
@@ -214,7 +214,7 @@
                                 var appointments = LaneEvents(day, resource);
                                 <div class="relative border-e" style="width:180px;flex:1 0 180px">
                                     <div class="sticky top-0 z-10 border-b bg-background px-3 py-3 text-xs font-semibold">@day.ToString("ddd d", Text.Culture) @resource?.Label</div>
-                                    <div class="relative" style="height:960px" data-scheduler-lane="@day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" data-resource="@resource?.Id">
+                                    <div class="relative" style="@DayLaneStyle" data-scheduler-lane="@day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" data-resource="@resource?.Id">
                                         @for (var minute = 0; minute < 1440; minute += 30)
                                         {
                                             var slot = minute;
@@ -253,7 +253,7 @@
     private string CalendarDayClass(DateOnly day, DateOnly today) => "relative flex h-9 items-center justify-center rounded-md text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +
         (day == Date ? "bg-primary font-semibold text-primary-foreground shadow-sm" :
             day == today ? "bg-accent font-semibold text-accent-foreground hover:bg-muted" :
-            day.Month != CalendarMonth.Month ? "text-muted-foreground/50 hover:bg-muted" : "bg-muted/40 hover:bg-muted");
+            day.Month != CalendarMonth.Month ? "text-muted-foreground hover:bg-muted" : "bg-muted/40 hover:bg-muted");
     private void BrowseMonth(int direction) => _calendarMonth = CalendarMonth.AddMonths(direction);
     private async Task SelectDate(DateOnly day) { Date = day; _calendarMonth = null; await DateChanged.InvokeAsync(day); }
     private ElementReference _interactionRoot;
@@ -509,8 +509,10 @@
     }
     private string ResourceLabel(string? id) => (id is null ? _nullIdResource : _resourcesById.GetValueOrDefault(id))?.Label ?? Text["NoResource"];
     private string TimeLabel(SchedulerEvent e) => TimeZoneInfo.ConvertTime(e.Start, TimeZone).ToString("t", Text.Culture);
-    private static readonly string[] SlotStyles = Enumerable.Range(0, 48).Select(static index => FormattableString.Invariant($"top:{index * 20}px;height:20px;")).ToArray();
-    private static string EventStyle(SchedulerEventPlacement p) => FormattableString.Invariant($"top:{p.StartMinute * 2d / 3}px;height:{Math.Max(20, (p.EndMinute - p.StartMinute) * 2d / 3)}px;inset-inline-start:calc(42px + (100% - 46px) * {p.Column} / {p.ColumnCount});width:calc((100% - 46px) / {p.ColumnCount} - 2px);");
+    private const int SlotHeight = 24;
+    private static readonly string DayLaneStyle = $"height:{48 * SlotHeight}px";
+    private static readonly string[] SlotStyles = Enumerable.Range(0, 48).Select(static index => FormattableString.Invariant($"top:{index * SlotHeight}px;height:{SlotHeight}px;")).ToArray();
+    private static string EventStyle(SchedulerEventPlacement p) => FormattableString.Invariant($"top:{p.StartMinute * SlotHeight / 30d}px;height:{Math.Max(SlotHeight, (p.EndMinute - p.StartMinute) * SlotHeight / 30d)}px;inset-inline-start:calc(42px + (100% - 46px) * {p.Column} / {p.ColumnCount});width:calc((100% - 46px) / {p.ColumnCount} - 2px);");
     private async Task Navigate(int direction) { _calendarMonth = null; Date = View is SchedulerView.Month or SchedulerView.Agenda ? Date.AddMonths(direction) : Date.AddDays(direction * (View == SchedulerView.Week ? 7 : 1)); await DateChanged.InvokeAsync(Date); }
     private async Task Today() { _calendarMonth = null; Date = SchedulerDates.LocalDate(DateTimeOffset.UtcNow, TimeZone); await DateChanged.InvokeAsync(Date); }
     private async Task ChangeView(ChangeEventArgs e) { if (Enum.TryParse<SchedulerView>(e.Value?.ToString(), out var view)) { View = view; await ViewChanged.InvokeAsync(view); } }

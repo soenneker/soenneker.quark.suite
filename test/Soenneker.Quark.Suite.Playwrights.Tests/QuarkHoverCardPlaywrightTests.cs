@@ -58,8 +58,7 @@ public sealed class QuarkHoverCardPlaywrightTests : QuarkPlaywrightTest
         await page.WaitForFunctionAsync(
             "() => {" +
             "const content = document.querySelector('[data-slot=\"hover-card-content\"][data-state=\"open\"]');" +
-            "const main = document.querySelector('main');" +
-            "if (!content || !main || main.contains(content)) return false;" +
+            "if (!content?.closest('main #component-overlays')) return false;" +
             "return Number.parseInt(getComputedStyle(content).zIndex, 10) >= 50;" +
             "}");
 

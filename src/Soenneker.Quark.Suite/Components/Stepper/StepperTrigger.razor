@@ -100,10 +100,16 @@ else
         }
 
         attributes["type"] = "button";
-        attributes["role"] = "tab";
+        if (ParentStepper?.HasPanels != false)
+            attributes["role"] = "tab";
         attributes["id"] = QuarkStringCache.Concat(ParentStepper?.IdPrefix ?? "stepper", "-tab-", StepValue, ref _tabId);
-        attributes["aria-selected"] = Selected ? "true" : "false";
-        attributes["aria-controls"] = QuarkStringCache.Concat(ParentStepper?.IdPrefix ?? "stepper", "-panel-", StepValue, ref _panelId);
+        if (ParentStepper?.HasPanels == false)
+            attributes["aria-current"] = Selected ? "step" : "false";
+        else
+        {
+            attributes["aria-selected"] = Selected ? "true" : "false";
+            attributes["aria-controls"] = QuarkStringCache.Concat(ParentStepper?.IdPrefix ?? "stepper", "-panel-", StepValue, ref _panelId);
+        }
         attributes["tabindex"] = Selected ? QuarkAttributeValues.Zero : QuarkAttributeValues.MinusOne;
         attributes["data-state"] = ParentStepperItem?.State ?? "inactive";
         attributes["data-loading"] = ParentStepperItem?.Loading == true ? "true" : "false";
@@ -146,6 +152,7 @@ else
         hc.Add(StepValue);
         hc.Add(Selected);
         hc.Add(ParentStepperItem);
+        hc.Add(ParentStepper?.HasPanels);
         hc.Add(AsChild);
     }
 }

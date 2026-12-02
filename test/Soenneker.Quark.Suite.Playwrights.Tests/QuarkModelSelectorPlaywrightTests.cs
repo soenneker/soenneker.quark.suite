@@ -36,9 +36,9 @@ public sealed class QuarkModelSelectorPlaywrightTests : QuarkPlaywrightTest
         page.PageError += (_, error) => pageErrors.Add(error);
 
         await page.GotoAndWaitForReady($"{BaseUrl}components/model-selectors",
-            static p => p.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Select a model", Exact = true }));
+            static p => p.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "GPT-4", Exact = true }));
 
-        var trigger = page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Select a model", Exact = true });
+        var trigger = page.Locator("[data-slot='model-selector-trigger']").First;
         await Assertions.Expect(trigger).ToHaveTextAsync(new Regex("GPT-4"));
         await Assertions.Expect(trigger).ToHaveAttributeAsync("aria-expanded", "false");
 

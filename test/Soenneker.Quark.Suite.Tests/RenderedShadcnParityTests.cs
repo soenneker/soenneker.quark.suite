@@ -23,6 +23,9 @@ public sealed partial class RenderedShadcnParityTests
         block.FindAll("code [aria-hidden=true]").Select(n => n.TextContent).Should().Equal("1", "2", "3", "4");
         block.Render(p => p.Add(c => c.Text, "new").Add(c => c.ShowLineNumbers, true));
         block.Find("code").TextContent.Should().Be("1new");
+        block.Render(p => p.Add(c => c.Text, source).Add(c => c.StartLine, 98));
+        block.FindAll("code [aria-hidden=true]").Select(n => n.TextContent).Should().Equal("98", "99", "100", "101");
+        block.Find("code").GetAttribute("style").Should().Contain("3ch");
     }
 
     [Test]
@@ -31,6 +34,10 @@ public sealed partial class RenderedShadcnParityTests
         var bubble = Render<Bubble>(p => p.Add(c => c.AlignEnd, true).Add(c => c.Variant, BubbleVariant.Secondary)
             .AddChildContent<BubbleContent>(content => content.AddChildContent("Hello")));
         bubble.Find("[data-side=end][data-variant=secondary] [data-slot=bubble-content]").TextContent.Should().Be("Hello");
+        var reactions = Render<BubbleReactions>();
+        reactions.Find("[data-slot=bubble-reactions]").GetAttribute("data-align").Should().Be("end");
+        reactions.Render(p => p.Add(c => c.Above, true).Add(c => c.AlignEnd, false));
+        reactions.Find("[data-side=top][data-align=start]").Should().NotBeNull();
         var marker = Render<Marker>(p => p.Add(c => c.Variant, MarkerVariant.Separator).AddChildContent("Yesterday"));
         marker.Find("[data-variant=separator]").TextContent.Trim().Should().Be("Yesterday");
         var trace = Render<Trace>(p => p.AddChildContent<TraceLine>(line => line

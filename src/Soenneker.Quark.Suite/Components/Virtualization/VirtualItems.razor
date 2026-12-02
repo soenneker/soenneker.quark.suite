@@ -21,14 +21,14 @@
 }
 else
 {
-    <div @ref="ElementRef" @attributes="BuildAttributes()" data-virtual-sortable="@(Sortable ? "true" : null)" data-sortable-list-id="@ListId">
+    <div @ref="ElementRef" role="@(Sortable ? "presentation" : null)" @attributes="BuildAttributes()" data-virtual-sortable="@(Sortable ? "true" : null)" data-sortable-list-id="@ListId">
         @foreach (var index in RenderedIndexes)
         {
             @if (SpaceBefore(index) is { } space)
             {
                 <div @key="(index, true)" aria-hidden="true" data-virtual-spacer="@(index == FirstIndex ? "top" : null)" style="@SpacerStyle(space)" />
             }
-            <div @key="ItemKeys[index]" data-virtual-key="@ItemKeys[index]" data-sortable-id="@(Sortable ? ItemKeys[index] : null)"
+            <div @key="ItemKeys[index]" role="@(Sortable ? "listitem" : null)" data-virtual-key="@ItemKeys[index]" data-sortable-id="@(Sortable ? ItemKeys[index] : null)"
                  data-disabled="@(_disabledKeys.Contains(ItemKeys[index]) ? "true" : null)" aria-disabled="@(_disabledKeys.Contains(ItemKeys[index]) ? "true" : null)"
                  data-sortable-item="@(Sortable ? "" : null)" data-kanban-item="@(Sortable ? "" : null)"
                  style="@(Sortable ? "display: flow-root; overflow-anchor: none; padding-bottom:0.5rem;" : "display: flow-root; overflow-anchor: none;")">
@@ -158,6 +158,7 @@ else
         DataSlot ??= "virtual-items";
         if (!ParentScroll && !TableBody && Enabled)
         {
+            TabIndex ??= 0;
             Height ??= Quark.Height.Is96;
             OverflowY ??= Quark.Overflow.Auto;
         }

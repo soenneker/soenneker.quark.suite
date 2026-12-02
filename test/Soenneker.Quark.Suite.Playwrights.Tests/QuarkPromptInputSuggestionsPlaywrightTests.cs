@@ -32,7 +32,7 @@ public sealed class QuarkPromptInputSuggestionsPlaywrightTests : QuarkPlaywright
             static p => p.Locator("[data-slot='prompt-input']"));
 
         var prompt = page.Locator("[data-slot='prompt-input']");
-        await Assertions.Expect(prompt).ToHaveAttributeAsync("role", "group");
+        await Assertions.Expect(page.GetByRole(AriaRole.Form, new() { Name = "Chat input", Exact = true }).First).ToBeVisibleAsync();
         await Assertions.Expect(prompt).ToHaveAttributeAsync("data-global-drop", "false");
         await Assertions.Expect(prompt).ToHaveAttributeAsync("data-multiple", "false");
 

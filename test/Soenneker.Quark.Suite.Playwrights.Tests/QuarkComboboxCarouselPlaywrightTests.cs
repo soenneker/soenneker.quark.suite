@@ -82,12 +82,19 @@ public sealed class QuarkComboboxCarouselPlaywrightTests : QuarkPlaywrightTest
             static p => p.GetByPlaceholder("Select a framework").First);
 
         await page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = "Popup", Exact = true }).ScrollIntoViewIfNeededAsync();
-        var popupTrigger = page.Locator("button[role='combobox']").Filter(new LocatorFilterOptions { HasText = "Select country" }).First;
+        var popupTrigger = page.Locator("button[aria-haspopup='dialog']").Filter(new LocatorFilterOptions { HasText = "Select country" }).First;
         await popupTrigger.ScrollIntoViewIfNeededAsync();
 
         await Assertions.Expect(popupTrigger).ToContainTextAsync("Select country");
         await popupTrigger.ClickAsync();
         var popupContent = page.Locator("[data-slot='combobox-content'][data-state='open']").First;
+        await Assertions.Expect(popupContent.GetByRole(AriaRole.Combobox)).ToBeFocusedAsync();
+        var options = popupContent.GetByRole(AriaRole.Listbox);
+        await Assertions.Expect(options).ToHaveCountAsync(1);
+        var listId = await options.GetAttributeAsync("id");
+        listId.Should().NotBeNullOrEmpty();
+        await Assertions.Expect(popupContent.GetByRole(AriaRole.Combobox)).ToHaveAttributeAsync("aria-controls", listId!);
+        await Assertions.Expect(options.GetByRole(AriaRole.Combobox)).ToHaveCountAsync(0);
         await Assertions.Expect(popupContent).ToHaveAttributeAsync("data-side", "bottom");
         await Assertions.Expect(page.GetByRole(AriaRole.Option, new PageGetByRoleOptions { Name = "Select country", Exact = true })).ToBeVisibleAsync();
 

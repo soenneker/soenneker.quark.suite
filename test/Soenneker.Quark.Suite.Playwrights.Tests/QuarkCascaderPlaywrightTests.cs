@@ -21,10 +21,13 @@ public sealed class QuarkCascaderPlaywrightTests : QuarkPlaywrightTest
             static p => p.GetByRole(AriaRole.Button, new() { Name = "Please select", Exact = true }).First);
         var trigger = page.GetByRole(AriaRole.Button, new() { Name = "Please select", Exact = true }).First;
         await trigger.ClickAsync();
-        await page.GetByRole(AriaRole.Option, new() { Name = "USA", Exact = true }).ClickAsync();
+        var countries = page.GetByRole(AriaRole.Listbox, new() { Name = "Level 1", Exact = true });
+        var usa = countries.GetByRole(AriaRole.Option, new() { Name = "USA", Exact = true });
+        await Assertions.Expect(usa).ToHaveAttributeAsync("aria-haspopup", "listbox");
+        await usa.ClickAsync();
         await page.GetByRole(AriaRole.Option, new() { Name = "New York", Exact = true }).ClickAsync();
         await page.GetByRole(AriaRole.Option, new() { Name = "Statue of Liberty", Exact = true }).ClickAsync();
-        await Assertions.Expect(trigger).ToContainTextAsync("USA / New York / Statue of Liberty");
+        await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "USA / New York / Statue of Liberty", Exact = true }).First).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByText("Selected: usa / new_york / statue_of_liberty", new() { Exact = true })).ToBeVisibleAsync();
     }
 }

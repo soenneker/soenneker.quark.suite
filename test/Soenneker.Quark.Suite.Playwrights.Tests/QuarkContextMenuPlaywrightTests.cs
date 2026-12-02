@@ -32,8 +32,7 @@ public sealed class QuarkContextMenuPlaywrightTests : QuarkPlaywrightTest
         await page.WaitForFunctionAsync(
             "() => {" +
             "const menu = document.querySelector('[role=\"menu\"][data-state=\"open\"]');" +
-            "const main = document.querySelector('main');" +
-            "return !!menu && document.body.contains(menu) && !!main && !main.contains(menu);" +
+            "return !!menu?.closest('main #component-overlays');" +
             "}");
 
         await page.GetByRole(AriaRole.Menuitem, new PageGetByRoleOptions { Name = "More Tools", Exact = true }).HoverAsync();
@@ -96,8 +95,7 @@ public sealed class QuarkContextMenuPlaywrightTests : QuarkPlaywrightTest
         await page.WaitForFunctionAsync(
             "() => {" +
             "const menu = document.querySelector('[role=\"menu\"][data-state=\"open\"]');" +
-            "const main = document.querySelector('main');" +
-            "if (!menu || !main || main.contains(menu)) return false;" +
+            "if (!menu?.closest('main #component-overlays')) return false;" +
             "return Number.parseInt(getComputedStyle(menu).zIndex, 10) >= 50;" +
             "}");
 

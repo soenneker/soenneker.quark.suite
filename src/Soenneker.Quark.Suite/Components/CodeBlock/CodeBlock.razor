@@ -13,7 +13,7 @@
             }
         </figcaption>
     }
-    <pre role="region" aria-label="@(string.IsNullOrWhiteSpace(Caption) ? ContentLabel : Caption)" dir="ltr" tabindex="0" class="m-0 overflow-auto rounded-sm p-3 focus-visible:outline-2 @(Wrap ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre")"><code>@if (!ShowLineNumbers && LineTemplate is null)
+    <pre role="region" aria-label="@(string.IsNullOrWhiteSpace(Caption) ? ContentLabel : Caption)" dir="ltr" tabindex="0" class="m-0 overflow-auto rounded-sm p-3 focus-visible:outline-2 @(Wrap ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre")"><code style="@GutterStyle">@if (!ShowLineNumbers && LineTemplate is null)
         {
             @Text
         }
@@ -27,7 +27,7 @@
                 }
                 if (ShowLineNumbers)
                 {
-                    <span aria-hidden="true" class="me-3 inline-block min-w-4 text-end select-none">@(i + 1)</span>
+                    <span aria-hidden="true" class="me-3 inline-block w-(--line-number-width) text-end select-none">@(StartLine + i)</span>
                 }
                 if (LineTemplate is null)
                 {
@@ -35,7 +35,7 @@
                 }
                 else
                 {
-                    @LineTemplate(new CodeBlockLine(i + 1, _lines[i]))
+                    @LineTemplate(new CodeBlockLine(StartLine + i, _lines[i]))
                 }
             }
         }</code></pre>
@@ -49,12 +49,28 @@
     [Parameter] public string CopyLabel { get; set; } = "Copy code";
     [Parameter] public bool ShowCopy { get; set; } = true;
     [Parameter] public bool Wrap { get; set; }
+    /// <summary>The one-based source line for the first row of the snippet.</summary>
+    [Parameter] public int StartLine { get; set; } = 1;
     [Parameter] public bool ShowLineNumbers { get; set; }
     [Parameter] public RenderFragment<CodeBlockLine>? LineTemplate { get; set; }
     [Parameter] public RenderFragment? Actions { get; set; }
 
     private string? _splitText;
     private string[] _lines = [];
+    private static readonly string[] GutterWidths = Enumerable.Range(1, 10).Select(n => $"--line-number-width:{n}ch").ToArray();
+
+    private string? GutterStyle
+    {
+        get
+        {
+            if (!ShowLineNumbers)
+                return null;
+
+            Span<char> digits = stackalloc char[10];
+            (StartLine + (_lines.Length - 1)).TryFormat(digits, out int length, provider: System.Globalization.CultureInfo.InvariantCulture);
+            return GutterWidths[length - 1];
+        }
+    }
 
     protected override void OnParametersSet()
     {
@@ -64,6 +80,12 @@
             _splitText = Text;
             _lines = Text.ReplaceLineEndings("\n").Split('\n');
         }
+
+        if (!ShowLineNumbers && LineTemplate is null)
+            return;
+
+        ArgumentOutOfRangeException.ThrowIfLessThan(StartLine, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(StartLine, int.MaxValue - Math.Max(0, _lines.Length - 1));
     }
 
     protected override void BuildDefaultClasses(ref PooledStringBuilder cls)
@@ -82,6 +104,7 @@
         hc.Add(ShowCopy);
         hc.Add(Wrap);
         hc.Add(ShowLineNumbers);
+        hc.Add(StartLine);
         hc.Add(LineTemplate);
         hc.Add(Actions);
     }

@@ -31,6 +31,7 @@
     @if (ChildContent is not null)
     {
         <span>@ChildContent</span>
+        <span role="status" class="sr-only">@(_state == CopyButtonState.Idle ? null : ResolvedLabel)</span>
     }
 </Button>
 
@@ -108,7 +109,7 @@
         _ => CopyLabel
     };
 
-    private string ResolvedAriaLabel => ResolvedLabel;
+    private string? ResolvedAriaLabel => ChildContent is null ? ResolvedLabel : null;
     private string ResolvedTitle => ResolvedLabel;
 
     private (bool InputGroup, string? Size, bool Content, string? Class)? _buttonClassInputs;

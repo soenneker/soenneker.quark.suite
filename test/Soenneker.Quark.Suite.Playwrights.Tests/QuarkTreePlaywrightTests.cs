@@ -100,13 +100,12 @@ public sealed class QuarkTreePlaywrightTests : QuarkPlaywrightTest
 
         var section = page.Locator("section").Filter(new LocatorFilterOptions { HasText = "Use tree labels with checkboxes for nested permission editors." }).First;
         var writeContacts = section.GetByRole(AriaRole.Treeitem, new LocatorGetByRoleOptions { Name = "Create and edit contacts", Exact = true });
-        var checkbox = writeContacts.GetByRole(AriaRole.Checkbox).First;
 
-        await Assertions.Expect(checkbox).ToHaveAttributeAsync("aria-checked", "false");
+        await Assertions.Expect(writeContacts).ToHaveAttributeAsync("aria-checked", "false");
 
-        await checkbox.ClickAsync();
+        await writeContacts.PressAsync("Space");
 
-        await Assertions.Expect(checkbox).ToHaveAttributeAsync("aria-checked", "true");
+        await Assertions.Expect(writeContacts).ToHaveAttributeAsync("aria-checked", "true");
         await Assertions.Expect(writeContacts).ToHaveAttributeAsync("data-selected", "true");
     }
 }

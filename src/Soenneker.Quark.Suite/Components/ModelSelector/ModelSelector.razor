@@ -37,7 +37,7 @@ else
 
     <Popover Open="@_open" OpenChanged="(_cachedHandleOpenChangedDelegate ??= HandleOpenChanged)">
         <PopoverTrigger Id="@_triggerId" AsChild="true">
-            <Button DataSlot="model-selector-trigger" Variant="ButtonVariant.Ghost" Role="button" AriaLabel="@AriaLabel" Class="@GetTriggerClass()">
+            <Button DataSlot="model-selector-trigger" Variant="ButtonVariant.Ghost" Role="button" AriaLabel="@TriggerLabel" Class="@GetTriggerClass()">
                 <Span DataSlot="model-selector-trigger-content" Display="_renderCss2" MinWidth="_staticCss0" ItemsAlign="_renderCss3" Gap="_renderCss4">
                     @{ var selectedOption = SelectedOption; }
                     @if (selectedOption is not null)
@@ -211,7 +211,9 @@ else
     public string EmptyText { get; set; } = "No Models found.";
 
     [Parameter]
-    public string? AriaLabel { get; set; } = "Select a model";
+    public string? AriaLabel { get; set; }
+
+    private string? TriggerLabel => string.IsNullOrWhiteSpace(AriaLabel) ? null : $"{AriaLabel}, {SelectedOption?.Label ?? Placeholder}";
 
     [Parameter]
     public string MenuClass { get; set; } = "w-[264px] p-1";

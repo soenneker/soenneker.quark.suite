@@ -106,6 +106,15 @@ else
     [CascadingParameter(Name = "ParentCombobox")]
     private Combobox? ParentCombobox { get; set; }
 
+    [CascadingParameter] private ComboboxContent? Popup { get; set; }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (Popup is not null)
+            Popup.EmbeddedInput = this;
+    }
+
     [Parameter]
     public bool Anchor { get; set; } = true;
 
@@ -139,6 +148,8 @@ else
     {
         if (!_disposed.TrySetTrue())
             return;
+        if (Popup is not null && ReferenceEquals(Popup.EmbeddedInput, this))
+            Popup.EmbeddedInput = null;
         try
         {
             if (_keysRegistered.Value)

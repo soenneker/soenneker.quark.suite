@@ -18,8 +18,9 @@
                 UseDefaultLayout="false"
                 UseDefaultMotion="false"
                 OnOpenAutoFocusDetailed="HandleOpenAutoFocus"
-                @attributes="ContentAttributes"
-                ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+                @attributes="ContentAttributes">
+    <CascadingValue Value="this" IsFixed="true">@ChildContent</CascadingValue>
+</PopoverContent>
 
 @code {
     private static readonly CssValue<MinWidthBuilder> _staticCss0 = Quark.MinWidth.Token("[calc(var(--anchor-width)+--spacing(7))]");
@@ -59,11 +60,29 @@
     [Parameter]
     public bool AvoidCollisions { get; set; } = true;
 
-    private string? ResolvedContentId => ParentCombobox?.ContentId;
+    private ComboboxList? _list;
+    private string? ResolvedContentId => _list is null ? ParentCombobox?.ContentId : null;
 
-    private static Task HandleOpenAutoFocus(BradixAutoFocusEventArgs args)
+    internal void RegisterList(ComboboxList list)
     {
-        args.PreventDefault();
+        if (ReferenceEquals(_list, list)) return;
+        _list = list;
+        Refresh();
+    }
+
+    internal void UnregisterList(ComboboxList list)
+    {
+        if (!ReferenceEquals(_list, list)) return;
+        _list = null;
+        Refresh();
+    }
+
+    internal ComboboxInput? EmbeddedInput { get; set; }
+
+    private Task HandleOpenAutoFocus(BradixAutoFocusEventArgs args)
+    {
+        if (EmbeddedInput is null)
+            args.PreventDefault();
         return Task.CompletedTask;
     }
 
@@ -74,7 +93,14 @@
             var attributes = _contentAttributes.Create(BuildAttributes(), 7);
             attributes["data-slot"] = "combobox-content";
             attributes["data-chips"] = ParentCombobox?.Multiple == true ? "true" : "false";
-            attributes["role"] = "listbox";
+            attributes["role"] = _list is null ? "listbox" : "group";
+            if (_list is null)
+            {
+                if (!attributes.ContainsKey("aria-labelledby"))
+                    attributes.TryAdd("aria-label", ParentCombobox?.AriaLabel ?? "Options");
+                if (ParentCombobox?.Multiple == true)
+                    attributes["aria-multiselectable"] = "true";
+            }
             attributes["tabindex"] = QuarkAttributeValues.MinusOne;
 
             if (ParentCombobox?.HasVisibleItems != true)
@@ -142,6 +168,7 @@
         hc.Add(Align);
         hc.Add(AlignOffset);
         hc.Add(AvoidCollisions);
+        hc.Add(_list is not null);
         hc.Add(ParentCombobox?.Open ?? false);
         hc.Add(ParentCombobox?.Multiple ?? false);
         hc.Add(ParentCombobox?.TriggerReservesInlineEndAction ?? false);

@@ -53,21 +53,8 @@ public sealed class QuarkSelectPlaywrightTests : QuarkPlaywrightTest
             "() => !!document.querySelector('[role=\"listbox\"][data-state=\"open\"]')" +
             "?.closest('[data-bradix-dismissable-layer-ready=\"true\"]')");
 
-        await page.WaitForFunctionAsync(
-            "() => {" +
-            "const listbox = document.querySelector('[role=\"listbox\"][data-state=\"open\"]');" +
-            "const main = document.querySelector('main');" +
-            "return !!listbox && document.body.contains(listbox) && !!main && !main.contains(listbox);" +
-            "}");
-
-        var renderedOutsideMain = await page.EvaluateAsync<bool>(
-            "() => {" +
-            "const listbox = document.querySelector('[role=\"listbox\"][data-state=\"open\"]');" +
-            "const main = document.querySelector('main');" +
-            "return !!listbox && document.body.contains(listbox) && !!main && !main.contains(listbox);" +
-            "}");
-
-        (renderedOutsideMain).Should().BeTrue();
+        await Assertions.Expect(page.Locator("main #component-overlays [role='listbox'][data-state='open']"))
+                        .ToHaveCountAsync(1);
 
         await page.Mouse.ClickAsync(10, 10);
 

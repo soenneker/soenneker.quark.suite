@@ -30,7 +30,7 @@ public sealed class QuarkBreadcrumbPlaywrightTests : QuarkPlaywrightTest
         page.PageError += (_, _) => sawPageError = true;
 
         await page.GotoAndWaitForReady($"{BaseUrl}components/breadcrumb",
-            static p => p.GetByRole(AriaRole.Navigation, new PageGetByRoleOptions { Name = "breadcrumb", Exact = true }).First);
+            static p => p.GetByRole(AriaRole.Navigation, new PageGetByRoleOptions { Name = "Basic breadcrumb", Exact = true }).First);
 
         var linkSection = page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = "Link component", Exact = true })
                               .Locator("xpath=ancestor::section[1]");
@@ -48,7 +48,7 @@ public sealed class QuarkBreadcrumbPlaywrightTests : QuarkPlaywrightTest
 
         var rtlSection = page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = "RTL", Exact = true })
                              .Locator("xpath=ancestor::section[1]");
-        var rtlNavigation = rtlSection.GetByRole(AriaRole.Navigation, new LocatorGetByRoleOptions { Name = "breadcrumb", Exact = true });
+        var rtlNavigation = rtlSection.GetByRole(AriaRole.Navigation, new LocatorGetByRoleOptions { Name = "RTL breadcrumb", Exact = true });
 
         await Assertions.Expect(rtlNavigation).ToHaveAttributeAsync("dir", "rtl");
         await Assertions.Expect(rtlNavigation.GetByText("الرئيسية", new LocatorGetByTextOptions { Exact = true })).ToBeVisibleAsync();
@@ -74,7 +74,7 @@ public sealed class QuarkBreadcrumbPlaywrightTests : QuarkPlaywrightTest
         page.PageError += (_, _) => sawPageError = true;
 
         await page.GotoAndWaitForReady($"{BaseUrl}components/breadcrumb",
-            static p => p.GetByRole(AriaRole.Navigation, new PageGetByRoleOptions { Name = "breadcrumb", Exact = true }).First);
+            static p => p.GetByRole(AriaRole.Navigation, new PageGetByRoleOptions { Name = "Basic breadcrumb", Exact = true }).First);
 
         var section = page.Locator("section").Filter(new LocatorFilterOptions { HasText = "You can compose BreadcrumbItem with a DropdownMenu to create a dropdown in the breadcrumb." })
                           .First;

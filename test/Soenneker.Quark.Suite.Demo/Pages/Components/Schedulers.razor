@@ -30,9 +30,19 @@
         </Div>
     }
 </DemoSection>
+
+<DemoSection Title="Team calendar" Description="Add appointments and edit their times or details."
+             Code="@CalendarExample" CodeLanguage="razor">
+    <Scheduler BookingMode="false" TimeZone="DemoZone" @bind-Events="_calendarEvents" />
+</DemoSection>
 </Div>
 
 @code {
+    private IReadOnlyList<SchedulerEvent> _calendarEvents = [];
+    private const string CalendarExample = """
+<Scheduler BookingMode="false" TimeZone="DemoZone" @bind-Events="_calendarEvents" />
+""";
+
     private static readonly TimeZoneInfo DemoZone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
     private readonly DateTime _firstDay = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, DemoZone).Date.AddDays(1);
     private static DateTimeOffset Instant(DateTime local) => TimeZoneInfo.ConvertTimeToUtc(local, DemoZone);

@@ -213,11 +213,15 @@ function ensureThemesDefined() {
     monaco.editor.defineTheme(lightThemeName, {
         base: 'vs',
         inherit: true,
-        rules: [],
+        rules: [
+            { token: 'attribute.name', foreground: 'B91C1C' },
+            { token: 'metatag.content.html', foreground: 'B91C1C' },
+            { token: 'string.sql', foreground: 'B91C1C' }
+        ],
         colors: {
             'editor.background': '#f5f5f5',
             'editorGutter.background': '#f5f5f5',
-            'editorLineNumber.foreground': '#737373',
+            'editorLineNumber.foreground': '#686868',
             'editorLineNumber.activeForeground': '#171717',
             'editorIndentGuide.background1': '#d4d4d4',
             'editorIndentGuide.activeBackground1': '#a3a3a3'

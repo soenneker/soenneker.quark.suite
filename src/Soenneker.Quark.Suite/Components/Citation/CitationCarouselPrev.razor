@@ -1,7 +1,7 @@
 @namespace Soenneker.Quark
 @inherits Soenneker.Quark.Element
 
-<button type="button" disabled="@(!CanScroll)" @onclick="(_cachedScrollDelegate ??= Scroll)" @attributes="BuildAttributes()">
+<button type="button" aria-disabled="@(CanScroll ? null : "true")" tabindex="@(CanScroll ? null : "-1")" @onclick="(_cachedScrollDelegate ??= Scroll)" @attributes="BuildAttributes()">
     <Icon Name="LucideIcon.ArrowLeft" Size="_renderCss0" aria-hidden="true" />
 </button>
 
@@ -17,9 +17,8 @@
     private static readonly CssValue<BackgroundColorBuilder> _defaultBackgroundColor = Quark.BackgroundColor.OnHover.Accent.OnDark.OnHover.WithOpacity(50).Accent;
     private static readonly CssValue<RingBuilder> _defaultRing = Quark.Ring.OnFocusVisible.Is2;
     private static readonly CssValue<RingColorBuilder> _defaultRingColor = Quark.RingColor.OnFocusVisible.Ring50;
-    private static readonly CssValue<PointerEventsBuilder> _defaultPointerEvents = Quark.PointerEvents.OnDisabled.None;
-    private static readonly CssValue<CursorBuilder> _defaultCursor = Quark.Cursor.Pointer.OnDisabled.NotAllowed;
-    private static readonly CssValue<OpacityBuilder> _defaultOpacity = Quark.Opacity.OnDisabled.Is50;
+    private static readonly CssValue<CursorBuilder> _defaultCursor = Quark.Cursor.Pointer.OnAriaDisabled.NotAllowed;
+    private static readonly CssValue<OpacityBuilder> _defaultOpacity = Quark.Opacity.OnAriaDisabled.Is50;
     private static readonly CssValue<SizeBuilder> _renderCss0 = Quark.Size.Is4;
     private Func<Task>? _cachedScrollDelegate;
 
@@ -37,6 +36,7 @@
     protected override void ApplyDefaultParameters()
     {
         base.ApplyDefaultParameters();
+        AriaLabel ??= "Previous source";
         DataSlot ??= "citation-carousel-prev";
 
         Display ??= _defaultDisplay;
@@ -50,7 +50,6 @@
         BackgroundColor ??= _defaultBackgroundColor;
         Ring ??= _defaultRing;
         RingColor ??= _defaultRingColor;
-        PointerEvents ??= _defaultPointerEvents;
         Cursor ??= _defaultCursor;
         Opacity ??= _defaultOpacity;
     }

@@ -3,14 +3,27 @@
 @if (_resolved.Length > 0)
 {
     <CascadingValue Value="this" IsFixed="false">
-        <HoverCard OpenDelay="@OpenDelay" CloseDelay="@CloseDelay"
-                   ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+        <HoverCard Open="@_preview" OpenChanged="PreviewChanged" OpenDelay="@OpenDelay" CloseDelay="@CloseDelay">
+            <Popover Open="@IsActivated" OpenChanged="ActivationChanged"
+                     ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+        </HoverCard>
     </CascadingValue>
 }
 
 @code {
     private ResolvedCitation[] _resolved = [];
     private (string Url, RenderFragment? Title, RenderFragment? Description)[] _sources = [];
+
+    private bool _preview;
+    internal bool IsActivated { get; private set; }
+
+    private void PreviewChanged(bool open) => _preview = open && !IsActivated;
+
+    private void ActivationChanged(bool open)
+    {
+        IsActivated = open;
+        _preview = false;
+    }
 
     internal int ActiveIndex { get; private set; }
 
@@ -55,6 +68,12 @@
     protected override void OnParametersSet()
     {
         ResolveCitations(Citations);
+
+        if (_resolved.Length == 0)
+        {
+            IsActivated = false;
+            _preview = false;
+        }
 
         if (ActiveIndex >= _resolved.Length)
             ActiveIndex = Math.Max(0, _resolved.Length - 1);

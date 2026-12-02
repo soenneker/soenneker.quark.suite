@@ -224,7 +224,29 @@ public sealed partial class RenderedShadcnParityTests
         indicator.Find("[data-slot=pill-indicator]").ClassList.Should().Contain("bg-red-500").And.NotContain("bg-green-500");
         var delta = Render<PillDelta>();
         delta.Render(p => p.Add(c => c.Direction, PillDeltaDirection.Down));
-        delta.Find("[data-slot=pill-delta]").ClassList.Should().Contain("text-red-600").And.NotContain("text-green-600");
+        delta.Find("[data-slot=pill-delta]").ClassList.Should().Contain("text-red-700").And.NotContain("text-green-700");
+    }
+
+    [Test]
+    public async Task Scroll_area_reserves_corner_space_only_while_both_scrollbars_are_visible()
+    {
+        var cut = Render<ScrollArea>(p => p.Add(c => c.ShowHorizontalScrollBar, true)
+            .Add(c => c.ForceMountScrollBars, true));
+        var root = cut.FindComponent<BradixScrollArea>().Instance;
+        await cut.InvokeAsync(() => root.HandleViewportMetricsChanged(0, 0, 400, 400, 100, 100));
+        await cut.InvokeAsync(() => root.HandleScrollbarMetricsChanged("horizontal", 100, 9, 0, 0));
+        await cut.InvokeAsync(() => root.HandleScrollbarMetricsChanged("vertical", 12, 100, 0, 0));
+
+        string? RootStyle() => cut.Find("[data-slot=scroll-area]").GetAttribute("style");
+        RootStyle().Should().Contain("--radix-scroll-area-corner-width: 0px").And.Contain("--radix-scroll-area-corner-height: 0px");
+
+        await cut.InvokeAsync(() => root.HandleHoverChanged(true));
+        cut.FindAll("[data-slot=scroll-area-corner]").Should().ContainSingle();
+        RootStyle().Should().Contain("--radix-scroll-area-corner-width: 12px").And.Contain("--radix-scroll-area-corner-height: 9px");
+
+        cut.Render(p => p.Add(c => c.ShowHorizontalScrollBar, false));
+        cut.FindAll("[data-slot=scroll-area-corner]").Should().BeEmpty();
+        RootStyle().Should().Contain("--radix-scroll-area-corner-width: 0px").And.Contain("--radix-scroll-area-corner-height: 0px");
     }
 
     [Test]

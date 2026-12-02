@@ -99,13 +99,16 @@ else
         AppendClass(ref cls, "aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40");
         AppendClass(ref cls, ButtonIconClasses.Default);
         var variantClasses = Variant?.Class ?? ButtonVariant.Default.Class;
-        if (TextColor is { } color && HasBaseTextColor(color.ToString()))
+        var overrideText = TextColor is { } text && HasBaseUtility(text.ToString(), "text-");
+        var overrideBackground = BackgroundColor is { } background && HasBaseUtility(background.ToString(), "bg-");
+        if (overrideText || overrideBackground)
         {
             // Keep hover and other state colors supplied by the variant.
             foreach (var range in variantClasses.AsSpan().Split(' '))
             {
                 var token = variantClasses.AsSpan()[range];
-                if (!token.StartsWith("text-", StringComparison.Ordinal))
+                if (!(overrideText && token.StartsWith("text-", StringComparison.Ordinal)) &&
+                    !(overrideBackground && token.StartsWith("bg-", StringComparison.Ordinal)))
                 {
                     cls.Append(' ');
                     cls.Append(token);
@@ -123,11 +126,11 @@ else
             AppendClass(ref cls, "pointer-events-none opacity-50");
     }
 
-    private static bool HasBaseTextColor(string classes)
+    private static bool HasBaseUtility(string classes, string prefix)
     {
         foreach (var range in classes.AsSpan().Split(' '))
         {
-            if (classes.AsSpan()[range].StartsWith("text-", StringComparison.Ordinal))
+            if (classes.AsSpan()[range].StartsWith(prefix, StringComparison.Ordinal))
                 return true;
         }
 

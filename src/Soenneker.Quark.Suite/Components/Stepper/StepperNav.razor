@@ -36,11 +36,21 @@
         }
     }
 
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(ParentStepper?.HasPanels);
+        hc.Add(ParentStepper?.ResolvedOrientation);
+        hc.Add(ParentStepper?.ActiveValue);
+        hc.Add(ParentStepper?.AriaLabel);
+    }
+
     protected override void BuildAttributesCore(Dictionary<string, object> attributes)
     {
         base.BuildAttributesCore(attributes);
-        attributes["role"] = "tablist";
-        attributes["aria-orientation"] = ParentStepper?.ResolvedOrientation ?? "horizontal";
+        attributes["role"] = ParentStepper?.HasPanels == false ? "group" : "tablist";
+        if (ParentStepper?.HasPanels != false)
+            attributes["aria-orientation"] = ParentStepper?.ResolvedOrientation ?? "horizontal";
         if (ParentStepper?.AriaLabel is { } label)
             attributes.TryAdd("aria-label", label);
         attributes["data-state"] = ParentStepper?.ActiveValue ?? "1";

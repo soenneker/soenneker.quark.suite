@@ -35,14 +35,14 @@ else
 
 <div @ref="_calendarElement" @attributes="BuildAttributes()">
     <Div Position="_renderCss0" Display="_renderCss1" FlexDirection="_renderCss2" Gap="_renderCss3" Class="rdp-months">
-        <Nav Position="_renderCss4" Inset="_renderCss5" Top="_renderCss6" Display="_renderCss1" Width="_renderCss7" ItemsAlign="_renderCss8" Justify="_renderCss9" Gap="_renderCss10" AriaLabel="" Class="rdp-nav">
+        <Div Role="group" Position="_renderCss4" Inset="_renderCss5" Top="_renderCss6" Display="_renderCss1" Width="_renderCss7" ItemsAlign="_renderCss8" Justify="_renderCss9" Gap="_renderCss10" AriaLabel="Calendar month navigation" Class="rdp-nav">
             <Button Type="@ButtonType.Button" Variant="ButtonVariant.Ghost" ButtonSize="@NoButtonSize" UserSelect="_renderCss11" Opacity='_renderCss12' Class="@($"{CalendarNavButtonSize} rdp-button_previous")" AriaLabel="Go to the Previous Month" Disabled="@(!canNavigatePrevious)" aria-disabled="@GetAriaDisabled(!canNavigatePrevious)" TabIndex="@GetNavTabIndex(canNavigatePrevious)" OnClick="(_calendarPrevCallback ??= PrevMonth)">
                 <Icon Name="LucideIcon.ChevronLeft" Size="_renderCss13" Class="rdp-chevron" aria-hidden="true"/>
             </Button>
             <Button Type="@ButtonType.Button" Variant="ButtonVariant.Ghost" ButtonSize="@NoButtonSize" UserSelect="_renderCss11" Opacity='_renderCss12' Class="@($"{CalendarNavButtonSize} rdp-button_next")" AriaLabel="Go to the Next Month" Disabled="@(!canNavigateNext)" aria-disabled="@GetAriaDisabled(!canNavigateNext)" TabIndex="@GetNavTabIndex(canNavigateNext)" OnClick="(_calendarNextCallback ??= NextMonth)">
                 <Icon Name="LucideIcon.ChevronRight" Size="_renderCss13" Class="rdp-chevron" aria-hidden="true"/>
             </Button>
-        </Nav>
+        </Div>
 
         @for (var monthIndex = 0; monthIndex < visibleMonthCount; monthIndex++)
         {
@@ -132,10 +132,11 @@ else
                                     var buttonCss = GetDayButtonClass(dayContext, day);
 
                                     <TdPrimitive @key="day.Date" Class="@cellCss" role="gridcell" aria-selected="@GetDataBoolean(dayContext.IsSelected || dayContext.IsRangeStart || dayContext.IsRangeEnd || dayContext.IsRangeMiddle)" data-day="@view.IsoDate" data-month="@view.IsoMonth" data-selected="@(GetDataBoolean(dayContext.IsSelected || dayContext.IsRangeStart || dayContext.IsRangeEnd || dayContext.IsRangeMiddle))">
-                                        <Button Type="@ButtonType.Button" Variant="ButtonVariant.Ghost" ButtonSize="@NoButtonSize" Display="_renderCss1" Width="_renderCss7" FlexDirection="_renderCss14" Gap="_renderCss10" Leading="_renderCss33" FontWeight="_renderCss28" Class="@buttonCss" Disabled="@(Disabled || day.Disabled)" AriaLabel="@view.AriaLabel" aria-disabled="@GetDataBoolean(Disabled || day.Disabled)" TabIndex="@GetDayTabIndex(dayContext, day)" data-calendar-date="@view.IsoDate" data-calendar-outside="@GetDataBoolean(!day.InMonth)" data-day="@view.DataDay" data-selected-single="@(GetDataBoolean(dayContext.IsSelected && !dayContext.IsRangeStart && !dayContext.IsRangeEnd && !dayContext.IsRangeMiddle))" data-range-start="@(GetDataBoolean(dayContext.IsRangeStart))" data-range-end="@(GetDataBoolean(dayContext.IsRangeEnd))" data-range-middle="@(GetDataBoolean(dayContext.IsRangeMiddle))" OnClick="view.Click">
+                                        <Button Type="@ButtonType.Button" Variant="ButtonVariant.Ghost" ButtonSize="@NoButtonSize" Display="_renderCss1" Width="_renderCss7" FlexDirection="_renderCss14" Gap="_renderCss10" Leading="_renderCss33" FontWeight="_renderCss28" Class="@buttonCss" Disabled="@(Disabled || day.Disabled)" AriaLabel="@(DayContent is null ? view.AriaLabel : null)" aria-disabled="@GetDataBoolean(Disabled || day.Disabled)" TabIndex="@GetDayTabIndex(dayContext, day)" data-calendar-date="@view.IsoDate" data-calendar-outside="@GetDataBoolean(!day.InMonth)" data-day="@view.DataDay" data-selected-single="@(GetDataBoolean(dayContext.IsSelected && !dayContext.IsRangeStart && !dayContext.IsRangeEnd && !dayContext.IsRangeMiddle))" data-range-start="@(GetDataBoolean(dayContext.IsRangeStart))" data-range-end="@(GetDataBoolean(dayContext.IsRangeEnd))" data-range-middle="@(GetDataBoolean(dayContext.IsRangeMiddle))" OnClick="view.Click">
                                             @if (DayContent is not null)
                                             {
                                                 @DayContent(dayContext)
+                                                <span class="sr-only">@view.AriaLabel</span>
                                             }
                                             else
                                             {

@@ -1,9 +1,10 @@
+@using Soenneker.Bradix
 @namespace Soenneker.Quark
 @inherits Soenneker.Quark.Element
 
 @if (ParentCitation is not null)
 {
-    <HoverCardTrigger Attributes="@BuildAttributes()">
+    <PopoverTrigger Attributes="@BuildAttributes()" OnActivate="CancelPreview" @onpointerenter="HandlePointerEnter" @onpointerleave="HandlePointerLeave">
         @if (ShowFavicon)
         {
             <CitationFavicon Source="@Primary" />
@@ -16,14 +17,31 @@
         {
             <Span DataSlot="citation-extra-count" TextSize="_renderCss0" Leading='_renderCss1' FontWeight='_renderCss2' TextColor="_renderCss3" FontVariantNumeric="_renderCss4">+@(ParentCitation.ResolvedCitations.Count - 1)</Span>
         }
-    </HoverCardTrigger>
+    </PopoverTrigger>
 }
 
 @code {
+    [CascadingParameter] private BradixHoverCard? Preview { get; set; }
+    [CascadingParameter] private BradixPopover? ActivationPopover { get; set; }
+
+    private Task CancelPreview(BradixActivationEventArgs _) => Preview?.Dismiss() ?? Task.CompletedTask;
+
+    private Task HandlePointerEnter(PointerEventArgs args)
+    {
+        if (args.PointerType == "touch" || Preview is null || ActivationPopover is not { HasTrigger: true, CurrentOpen: false })
+            return Task.CompletedTask;
+
+        Preview.RegisterAnchor(ActivationPopover.TriggerElement);
+        return Preview.HandleTriggerEnter();
+    }
+
+    private Task HandlePointerLeave(PointerEventArgs args) =>
+        args.PointerType != "touch" ? Preview?.HandleTriggerLeave() ?? Task.CompletedTask : Task.CompletedTask;
+
     private static readonly CssValue<MaxWidthBuilder> _staticCss0 = Quark.MaxWidth.IsFull;
     private static readonly CssValue<DisplayBuilder> _defaultDisplay = Quark.Display.InlineFlex;
     private static readonly CssValue<HeightBuilder> _defaultHeight = Quark.Height.Is5_5;
-    private static readonly CssValue<CursorBuilder> _defaultCursor = Quark.Cursor.Default;
+    private static readonly CssValue<CursorBuilder> _defaultCursor = Quark.Cursor.Pointer;
     private static readonly CssValue<ItemsBuilder> _defaultItemsAlign = Items.Center;
     private static readonly CssValue<RoundedBuilder> _defaultRounded = Quark.Rounded.Full;
     private static readonly CssValue<BackgroundColorBuilder> _defaultBackgroundColor = Quark.BackgroundColor.Secondary;

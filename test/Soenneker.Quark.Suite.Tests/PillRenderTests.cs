@@ -50,7 +50,7 @@ public sealed partial class RenderedShadcnParityTests
             })));
 
         cut.Find("[data-slot='pill-delta']").GetAttribute("data-direction").Should().Be("down");
-        cut.Find("[data-slot='pill-delta']").ClassList.Should().Contain("text-red-600");
+        cut.Find("[data-slot='pill-delta']").ClassList.Should().Contain("text-red-700");
         cut.Find("[data-slot='pill-close']").TextContent.Should().Contain("Remove revenue filter");
     }
 }

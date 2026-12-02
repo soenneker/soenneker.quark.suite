@@ -129,8 +129,7 @@ public sealed class QuarkTooltipPlaywrightTests : QuarkPlaywrightTest
         await page.WaitForFunctionAsync(
             "() => {" +
             "const tooltip = document.querySelector('[data-slot=\"tooltip-content\"]');" +
-            "const main = document.querySelector('main');" +
-            "if (!tooltip || !main || main.contains(tooltip)) return false;" +
+            "if (!tooltip?.closest('main #component-overlays')) return false;" +
             "return Number.parseInt(getComputedStyle(tooltip).zIndex, 10) >= 50;" +
             "}");
 

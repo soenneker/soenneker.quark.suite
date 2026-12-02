@@ -1,12 +1,22 @@
 @namespace Soenneker.Quark
 @inherits Soenneker.Quark.Element
 
-<div @attributes="BuildAttributes()" data-slot="bubble-reactions">@ChildContent</div>
+<div @attributes="BuildAttributes()" data-slot="bubble-reactions" data-side="@(Above ? "top" : "bottom")" data-align="@(AlignEnd ? "end" : "start")">@ChildContent</div>
 
 @code {
+    [Parameter] public bool Above { get; set; }
+    [Parameter] public bool AlignEnd { get; set; } = true;
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Above);
+        hc.Add(AlignEnd);
+    }
+
     protected override void BuildDefaultClasses(ref PooledStringBuilder cls)
     {
         base.BuildDefaultClasses(ref cls);
-        AppendClass(ref cls, "flex flex-wrap items-center gap-1 group-data-[side=end]/bubble:self-end");
+        AppendClass(ref cls, "relative z-1 flex max-w-full flex-wrap items-center gap-1 data-[side=top]:order-first data-[align=start]:self-start data-[align=end]:self-end");
     }
 }

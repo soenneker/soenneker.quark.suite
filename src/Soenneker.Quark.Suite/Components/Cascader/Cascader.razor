@@ -38,7 +38,7 @@ else
                     FontWeight="_renderCss5"
                     TextColor="@TriggerTextColor"
                     Class="@TriggerClass"
-                    AriaLabel="@Placeholder">
+                    AriaLabel="@AriaLabel">
                 <Span Truncate="_renderCss6" Flex="_renderCss7" TextAlign="_renderCss8" FontWeight="_renderCss5">@DisplayValueOrPlaceholder</Span>
                 <Span Display="_renderCss9" ItemsAlign="_renderCss10" Gap="_renderCss11" Shrink="_renderCss12">
                     <Icon Name="LucideIcon.ChevronDown" Size="_renderCss13" Opacity="_renderCss14" aria-hidden="true" />
@@ -59,7 +59,7 @@ else
     {
         <button type="button"
                 aria-label="Clear selection"
-                class="absolute end-8 top-1/2 z-10 inline-flex -translate-y-1/2 cursor-pointer items-center bg-transparent p-0 opacity-50 hover:opacity-100"
+                class="absolute end-7 top-1/2 z-10 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center bg-transparent p-0 opacity-50 hover:opacity-100"
                 @onclick="(_cachedClearSelectionDelegate ??= ClearSelection)">
             <Icon Name="LucideIcon.X" Size="_renderCss13" aria-hidden="true" />
         </button>
@@ -213,7 +213,7 @@ else
         builder.OpenElement(0, "div");
         builder.AddAttribute(1, "data-slot", "cascader-content");
         builder.AddAttribute(2, "class", "flex");
-        builder.AddAttribute(3, "role", "listbox");
+        builder.AddAttribute(3, "role", "group");
         builder.AddAttribute(4, "aria-label", Placeholder);
         builder.AddElementReferenceCapture(4, _captureContent ??= element => _contentRef = element);
 
@@ -223,7 +223,7 @@ else
 
             builder.OpenElement(5, "div");
             builder.AddAttribute(6, "data-slot", "cascader-column");
-            builder.AddAttribute(7, "role", "group");
+            builder.AddAttribute(7, "role", "listbox");
             builder.AddAttribute(8, "aria-label", $"Level {columnIndex + 1}");
             var columnClass = columnIndex != columns.Count - 1
                 ? "min-w-[120px] max-h-[300px] overflow-auto py-1 shrink-0 border-r border-border"
@@ -253,7 +253,7 @@ else
                 builder.AddAttribute(15, "aria-disabled", option.Disabled ? "true" : "false");
 
                 if (option.HasChildren)
-                    builder.AddAttribute(16, "aria-expanded", isExpanded ? "true" : "false");
+                    builder.AddAttribute(16, "aria-haspopup", "listbox");
 
                 builder.AddAttribute(17, "tabindex", _focusedColumn == columnIndex && _focusedIndex == itemIndex && _open && !option.Disabled ? 0 : -1);
                 builder.AddAttribute(18, "class", GetOptionClass(isSelected, isExpanded, option.Disabled));

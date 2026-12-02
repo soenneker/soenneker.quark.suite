@@ -94,7 +94,7 @@ public sealed class QuarkCalendarPlaywrightTests : QuarkPlaywrightTest
     }
 
     [Test]
-    public async ValueTask Date_picker_triggers_open_calendar_on_pointer_down(CancellationToken cancellationToken)
+    public async ValueTask Date_picker_triggers_open_and_close_their_associated_calendars(CancellationToken cancellationToken)
     {
         await using var session = await CreateSession(cancellationToken: cancellationToken);
         var page = session.Page;
@@ -103,20 +103,20 @@ public sealed class QuarkCalendarPlaywrightTests : QuarkPlaywrightTest
             $"{BaseUrl}components/date-picker",
             static p => p.Locator("#date-picker-simple"));
 
-        await AssertPopoverOpensOnPointerDown(page, "#date-picker-simple");
-        await AssertPopoverOpensOnPointerDown(page, "#date-picker-range");
-        await AssertPopoverOpensOnPointerDown(page, "#date");
-        await AssertPopoverOpensOnPointerDown(page, "#date-picker-subscription");
-        await AssertPopoverOpensOnPointerDown(page, "#date-picker-optional");
-        await AssertPopoverOpensOnPointerDown(page, "#date-picker-natural-language");
+        await AssertCalendarTrigger(page, "#date-picker-simple");
+        await AssertCalendarTrigger(page, "#date-picker-range");
+        await AssertCalendarTrigger(page, "#date");
+        await AssertCalendarTrigger(page, "#date-picker-subscription");
+        await AssertCalendarTrigger(page, "#date-picker-optional");
+        await AssertCalendarTrigger(page, "#date-picker-natural-language");
     }
 
-    private static async Task AssertPopoverOpensOnPointerDown(IPage page, string selector)
+    private static async Task AssertCalendarTrigger(IPage page, string selector)
     {
         var trigger = page.Locator(selector);
         await Assertions.Expect(trigger).ToBeVisibleAsync();
         await trigger.ScrollIntoViewIfNeededAsync();
-        await trigger.DispatchEventAsync("pointerdown", new { button = 0, ctrlKey = false });
+        await trigger.ClickAsync();
         await Assertions.Expect(trigger).ToHaveAttributeAsync("aria-expanded", "true");
         var contentId = await trigger.GetAttributeAsync("aria-controls");
         contentId.Should().NotBeNullOrWhiteSpace();
@@ -124,7 +124,7 @@ public sealed class QuarkCalendarPlaywrightTests : QuarkPlaywrightTest
         var openPopover = page.Locator($"#{contentId}[data-state='open']");
         await Assertions.Expect(openPopover).ToHaveCountAsync(1);
 
-        await trigger.DispatchEventAsync("pointerdown", new { button = 0, ctrlKey = false });
+        await trigger.ClickAsync();
 
         await Assertions.Expect(openPopover).ToHaveCountAsync(0);
     }

@@ -31,7 +31,8 @@
 
         attributes["data-sortable-handle"] = string.Empty;
         attributes["data-kanban-column-handle"] = string.Empty;
-        attributes.TryAdd("aria-label", AriaLabel ?? "Drag column");
+        if (ChildContent is null)
+            attributes.TryAdd("aria-label", "Drag column");
 
         PrependClassAttribute(attributes, ShowCursor ? _baseClass : _baseClass + " cursor-default active:cursor-default", ref _lastBuiltClass);
     }

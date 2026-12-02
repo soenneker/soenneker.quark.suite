@@ -265,8 +265,7 @@ public sealed class QuarkMenubarPlaywrightTests : QuarkPlaywrightTest
         await page.WaitForFunctionAsync(
             "() => {" +
             "const menu = document.querySelector('[role=\"menu\"][data-state=\"open\"]');" +
-            "const main = document.querySelector('main');" +
-            "if (!menu || !main || main.contains(menu)) return false;" +
+            "if (!menu?.closest('main #component-overlays')) return false;" +
             "return Number.parseInt(getComputedStyle(menu).zIndex, 10) >= 50;" +
             "}");
 

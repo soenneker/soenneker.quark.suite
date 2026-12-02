@@ -4,11 +4,20 @@
 @if (_searchConfiguration is not null)
 {
     <div class="demo-header-search w-32 sm:w-52 shrink-0 focus-within:z-60 focus-within:w-auto sm:focus-within:z-auto sm:focus-within:w-52 focus-within:fixed sm:focus-within:static focus-within:inset-x-4 focus-within:top-4">
-        <CloudflareAiSearch Configuration="_searchConfiguration" />
+        <ErrorBoundary @ref="_searchBoundary">
+            <ChildContent><CloudflareAiSearch Configuration="_searchConfiguration" /></ChildContent>
+            <ErrorContent>
+                <button type="button" @onclick="RetrySearch">Retry search</button>
+            </ErrorContent>
+        </ErrorBoundary>
     </div>
 }
 
 @code {
+    private ErrorBoundary? _searchBoundary;
+
+    private void RetrySearch() => _searchBoundary?.Recover();
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
