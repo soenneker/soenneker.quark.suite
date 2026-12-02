@@ -149,11 +149,6 @@ export function refresh(id, optionsJson, selectedNodeId, selectedNodeIds, select
         return;
     }
 
-    if (state.root.dataset.connectionPending === "true") {
-        state.validationSequence++;
-        state.root.dataset.connectionPending = "false";
-    }
-
     state.options = normalizeOptions(JSON.parse(optionsJson));
     state.selectedNodeId = selectedNodeId;
     state.selectedNodeIds.clear();
@@ -739,7 +734,7 @@ function handleClick(state, event) {
     }
 
     const port = event.target.closest("[data-slot='node-editor-port']");
-    if (!port || !state.options.connectionsEnabled || event.detail !== 0) {
+    if (!port || !state.options.connectionsEnabled || state.root.dataset.connectionPending === "true" || event.detail !== 0) {
         return;
     }
 
@@ -968,8 +963,31 @@ function beginReconnect(state, endpoint, event) {
 
 function finishConnection(state, event) {
     const expectedType = state.connection?.movingEndpoint === "source" ? "source" : "target";
-    const port = document.elementFromPoint(event.clientX, event.clientY)?.closest(`[data-slot='node-editor-port'][data-port-type='${expectedType}']`);
-    if (port && state.root.contains(port)) {
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    if (!hit || !state.root.contains(hit)) {
+        cancelConnection(state);
+        return;
+    }
+
+    let port = hit.closest("[data-slot='node-editor-port']");
+    if (!port) {
+        const node = hit.closest("[data-slot='node-editor-node']");
+        // Include the visible target ring, even when the graph is zoomed out.
+        let closestDistance = 6;
+        for (const target of state.ports.values()) {
+            if (target.dataset.connectionTarget !== "true" || (node && !node.contains(target))) continue;
+            const rect = target.getBoundingClientRect();
+            if (!rect.width || !rect.height) continue;
+            const dx = Math.max(rect.left - event.clientX, 0, event.clientX - rect.right);
+            const dy = Math.max(rect.top - event.clientY, 0, event.clientY - rect.bottom);
+            const distance = Math.hypot(dx, dy);
+            if (distance <= closestDistance) {
+                closestDistance = distance;
+                port = target;
+            }
+        }
+    }
+    if (port?.dataset.portType === expectedType) {
         completeConnection(state, port);
     } else {
         cancelConnection(state);
@@ -1018,11 +1036,21 @@ async function completeConnection(state, port) {
         }
 
         const allowed = validation?.allowed ?? validation?.Allowed ?? true;
-        if (!allowed) {
+        const currentSource = findPort(state, candidate.sourceNodeId, candidate.sourcePortId);
+        const currentTarget = findPort(state, candidate.targetNodeId, candidate.targetPortId);
+        if (!allowed || !state.options.connectionsEnabled ||
+            currentSource?.dataset.portType !== "source" || currentTarget?.dataset.portType !== "target" ||
+            !portAvailable(state, currentSource, candidate.edgeId) || !portAvailable(state, currentTarget, candidate.edgeId)) {
             return;
         }
 
         if (candidate.edgeId) {
+            const edge = state.edgeElementsById.get(candidate.edgeId)?.dataset;
+            if (!edge || edge.disabled === "true" || edge.sourceNode !== connection.sourceNodeId ||
+                edge.sourcePort !== connection.sourcePortId || edge.targetNode !== connection.targetNodeId ||
+                edge.targetPort !== connection.targetPortId) {
+                return;
+            }
             await state.dotNetRef.invokeMethodAsync("InvokeConnectionChangeRequested", candidate);
         } else {
             await state.dotNetRef.invokeMethodAsync("InvokeConnectionRequested", candidate);

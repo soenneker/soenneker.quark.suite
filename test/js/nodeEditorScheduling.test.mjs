@@ -300,3 +300,40 @@ test('paste waits for a snapshot of the full selection and leaves text inputs al
   await state.pendingCopy;
   assert.deepEqual(calls[1], ['InvokePasteRequested', null]);
 });
+
+for (const removeTarget of [false, true]) {
+  test(`a drop on the port ring survives refresh only while its target exists (removed=${removeTarget})`, async t => {
+    const { state, calls } = fixture(t);
+    const source = { dataset: { nodeId: 'a', portId: 'out', portType: 'source' }, removeAttribute() {} };
+    const target = { dataset: { nodeId: 'b', portId: 'in', portType: 'target', connectionTarget: 'true' },
+      removeAttribute() {}, getBoundingClientRect: () => ({ left: 50, right: 62, top: 20, bottom: 32, width: 12, height: 12 }) };
+    let renderedPorts = [source, target];
+    state.root.querySelector = () => null;
+    state.root.querySelectorAll = selector => selector === "[data-slot='node-editor-port']" ? renderedPorts : [];
+    Object.assign(state, { ports: new Map(), edgeElementsById: new Map(), connectionCounts: new Map(), interaction: null });
+    const refresh = () => editor.refresh(state.root.id, '{}', null, [], null);
+    refresh();
+    state.connection = { mode: 'create', pointerId: 1, sourceNodeId: 'a', sourcePortId: 'out' };
+    const background = { closest: () => null };
+    state.root.contains = element => element === background;
+    const previousDocument = globalThis.document;
+    globalThis.document = { elementFromPoint: () => background };
+    t.after(() => { globalThis.document = previousDocument; });
+
+    let accept;
+    state.dotNetRef.invokeMethodAsync = method => {
+      calls.push(method);
+      if (method === 'InvokeConnectionValidationRequested') return new Promise(resolve => { accept = resolve; });
+      return Promise.resolve();
+    };
+    editor.handlePointerUp(state, { type: 'pointerup', pointerId: 1, clientX: 66, clientY: 26 });
+    assert.deepEqual(calls, ['InvokeConnectionValidationRequested']);
+    if (removeTarget) renderedPorts = [source];
+    refresh();
+    assert.equal(state.root.dataset.connectionPending, 'true');
+    accept({ allowed: true });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(state.root.dataset.connectionPending, 'false');
+    assert.deepEqual(calls.slice(1), removeTarget ? [] : ['InvokeConnectionRequested']);
+  });
+}
