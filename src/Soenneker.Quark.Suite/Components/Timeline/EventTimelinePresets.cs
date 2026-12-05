@@ -38,7 +38,7 @@ internal static class EventTimelinePresets
     private static readonly CssValue<WidthBuilder> _css33 = Width.Token("[calc(100%-2rem)]").OnMd.Token("[calc(100%-2.5rem)]");
     private static readonly CssValue<BackgroundColorBuilder> _css34 = BackgroundColor.Token("[color-mix(in_oklch,var(--foreground),var(--border)_38%)]");
     private static readonly CssValue<PointerEventsBuilder> _css35 = PointerEvents.None;
-    private static readonly CssValue<WhitespaceBuilder> _css36 = Whitespace.Normal.OnMd.Nowrap;
+    private static readonly CssValue<WhitespaceBuilder> _css36 = Whitespace.Normal;
     private static readonly CssValue<MaxWidthBuilder> _css37 = MaxWidth.IsFull;
     private static readonly CssValue<OverflowBuilder> _css38 = Overflow.Hidden;
     private static readonly CssValue<TextOverflowBuilder> _css39 = TextOverflow.Ellipsis;
@@ -60,11 +60,10 @@ internal static class EventTimelinePresets
     private static readonly CssValue<ZIndexBuilder> _css55 = ZIndex.Is10;
     private static readonly CssValue<FlexDirectionBuilder> _css56 = FlexDirection.Col;
     private static readonly CssValue<GapBuilder> _css57 = Gap.Is1.OnMd.Is2;
-    private static readonly CssValue<HeightBuilder> _css58 = Height.Auto.OnMd.Is6;
     private static readonly CssValue<RoundedBuilder> _css59 = Rounded.Lg;
     private static readonly CssValue<PaddingBuilder> _css60 = Padding.OnX.Is1.OnY.Is1.OnMd.OnX.Is2.OnMd.OnY.Is0;
     private static readonly CssValue<TextTransformBuilder> _css61 = TextTransform.Capitalize;
-    private static readonly CssValue<LeadingBuilder> _css62 = Leading.Is4.OnMd.None;
+    private static readonly CssValue<LeadingBuilder> _css62 = Leading.Is4;
 
     internal static readonly QuarkPresetToken VerticalContentPreset = new("event-timeline-verticalcontent", static context => context.Class = "min-w-0 text-sm text-muted-foreground break-words");
 
@@ -82,12 +81,16 @@ internal static class EventTimelinePresets
 
     internal static readonly QuarkPresetToken RootPreset = new("event-timeline-root", static context =>
     {
+        context.Display = _css7;
+        context.FlexDirection = _css56;
         context.Padding = _css0;
         context.MinWidth = _css1;
     });
 
     internal static readonly QuarkPresetToken SurfacePreset = new("event-timeline-surface", static context =>
     {
+        context.Grow = Grow.Is1;
+        context.Shrink = Shrink.Is0;
         context.Position = _css2;
         context.OverflowX = _css3;
         context.OverflowY = _css4;
@@ -269,7 +272,7 @@ internal static class EventTimelinePresets
         context.FlexDirection = _css56;
         context.Padding = Padding.OnX.Is1;
         context.ItemsAlign = _css8;
-        context.Justify = Justify.Start.OnMd.Center;
+        context.Justify = Justify.Start;
         context.Gap = _css57;
     }
 
@@ -277,7 +280,6 @@ internal static class EventTimelinePresets
     {
         context.Display = _css51;
         context.MinHeight = MinHeight.Token("[1.5rem]");
-        context.Height = _css58;
         context.ItemsAlign = _css8;
         context.Rounded = _css59;
         context.Padding = _css60;
