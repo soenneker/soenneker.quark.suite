@@ -22,6 +22,37 @@ public sealed class QueryInputTests : BunitContext
     }
 
     [Test]
+    public async Task Nested_fields_complete_one_segment_at_a_time_and_preserve_leaf_values()
+    {
+        QueryInputResult? parsed = null;
+        var cut = Render<QueryInput>(p => p.Add(x => x.UseSuggestionLabels, true)
+            .Add(x => x.Fields, [new("content:text:contains", "Contains", [new("a:b", "Some text")]), new("content:text:equals", "Equals")])
+            .Add(x => x.ParsedChanged, result => parsed = result));
+        await cut.Find("input").FocusAsync(new());
+        foreach (string expected in new[] { "content:", "content:text:", "content:text:contains:" })
+        {
+            await cut.FindAll("[role=option]")[0].ClickAsync(new());
+            cut.Instance.Value.Should().Be(expected);
+            parsed!.Errors.Should().NotBeEmpty();
+        }
+        await cut.Find("[role=option]").ClickAsync(new());
+        cut.Instance.Value.Should().Be("content:text:contains:\"Some text\" ");
+        parsed!.Filters.Should().Equal(new QueryInputFilter("content:text:contains", "a:b"));
+        parsed.Errors.Should().BeEmpty();
+    }
+
+    [Test]
+    public void Only_configured_paths_consume_additional_colons()
+    {
+        QueryInputField[] fields = [new("content:contains", "Contains"), new("url", "URL")];
+        var result = QueryInputParser.Parse("-content:contains:\"due at 9:30\" url:https://example.org", fields);
+        result.Filters.Should().Equal(new QueryInputFilter("content:contains", "due at 9:30", true),
+            new QueryInputFilter("url", "https://example.org"));
+        result.Errors.Should().BeEmpty();
+        QueryInputParser.Parse("content:unknown:value", fields).Errors.Should().NotBeEmpty();
+    }
+
+    [Test]
     [Arguments(false, "input")]
     [Arguments(true, "textarea")]
     public async Task Labels_preserve_selected_values_until_the_token_is_edited(bool multiline, string editor)

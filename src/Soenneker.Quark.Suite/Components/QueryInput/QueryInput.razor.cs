@@ -155,20 +155,24 @@ public partial class QueryInput
         InputSelectionSnapshot? selection = await InputInterop.GetSelection(_input);
         if (revision != _revision || (selection?.Value is { } live && live != query)) return;
         int caret = Math.Clamp(selection?.Start ?? query.Length, 0, query.Length);
-        var tokens = QueryInputParser.Tokenize(query);
+        var tokens = QueryInputParser.Tokenize(query, Fields);
         QueryInputToken? token = tokens.FirstOrDefault(t => t.Start <= caret && caret <= t.End);
         if (token is not null && QueryInputParser.IsOperator(token)) return;
         _start = token?.Start ?? caret;
         _end = token?.End ?? caret;
-        QueryInputToken? prefix = caret == _end ? token : QueryInputParser.Tokenize(query[_start..caret]).FirstOrDefault();
+        QueryInputToken? prefix = caret == _end ? token : QueryInputParser.Tokenize(query[_start..caret], Fields).FirstOrDefault();
         string fragment = prefix?.Text ?? "";
         _excluded = fragment.StartsWith('-');
         int colon = prefix?.Colon ?? -1;
         _field = colon >= 0 ? fragment[(_excluded ? 1 : 0)..colon] : null;
         string search = colon >= 0 ? fragment[(colon + 1)..] : fragment[(_excluded ? 1 : 0)..];
         IEnumerable<SelectOption> options;
-        if (_field is null)
-            options = SuggestFields(tokens, token, search);
+        if (_field is null || QueryInputParser.IsBranch(Fields, _field))
+        {
+            string parent = _field is null ? "" : _field + ":";
+            _field = null;
+            options = SuggestFields(tokens, token, parent, search);
+        }
         else
         {
             QueryInputField? field = Fields.FirstOrDefault(f => string.Equals(f.Key, _field, StringComparison.OrdinalIgnoreCase));
@@ -207,7 +211,7 @@ public partial class QueryInput
         _open = _options.Length > 0;
     }
 
-    private IEnumerable<SelectOption> SuggestFields(IReadOnlyList<QueryInputToken> tokens, QueryInputToken? token, string search)
+    private IEnumerable<SelectOption> SuggestFields(IReadOnlyList<QueryInputToken> tokens, QueryInputToken? token, string parent, string search)
     {
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         QueryInputToken? previous = null;
@@ -224,9 +228,21 @@ public partial class QueryInput
                 used.Add(other.Text[..other.Colon].TrimStart('-'));
         }
 
-        var fields = Fields.Where(f => (f.Repeatable || !used.Contains(f.Key)) && (Matches(f.Key, search) || Matches(f.Label, search)))
-            .Select(f => new SelectOption(f.Key, f.Label + ":"));
-        bool suggestOr = AllowOr && !_excluded && previous is { Closed: true } && !QueryInputParser.IsOperator(previous)
+        var fields = new List<SelectOption>();
+        var suggested = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (QueryInputField field in Fields)
+        {
+            if ((!field.Repeatable && used.Contains(field.Key)) || !field.Key.StartsWith(parent, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            int separator = field.Key.IndexOf(':', parent.Length);
+            string path = separator < 0 ? field.Key : field.Key[..separator];
+            string segment = path[parent.Length..];
+            string label = separator < 0 ? field.Label : segment;
+            if ((Matches(segment, search) || Matches(label, search)) && suggested.Add(path))
+                fields.Add(new SelectOption(path, label + ":"));
+        }
+        bool suggestOr = parent.Length == 0 && AllowOr && !_excluded && previous is { Closed: true } && !QueryInputParser.IsOperator(previous)
             && (previous.Colon < 0 || previous.Colon + 1 < previous.Text.Length) && (token is null || (!token.HasQuotes && token.Colon < 0 && search.Length > 0))
             && "OR".StartsWith(search, StringComparison.OrdinalIgnoreCase);
         return suggestOr ? fields.Take(MaxSuggestions - 1).Append(OrOption) : fields;

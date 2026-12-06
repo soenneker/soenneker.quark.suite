@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Soenneker.Quark;
 
-/// <summary>A query qualifier and its optional suggested values. Keys must be unique and contain no whitespace, colon, quotes, or leading minus.</summary>
+/// <summary>A query qualifier and its optional suggested values. Use colon-separated keys for nested qualifiers (e.g. content:contains). Declare leaves only. The label names the final segment. Segments must contain no whitespace, quotes, or leading minus.</summary>
 public sealed record QueryInputField(string Key, string Label, IReadOnlyList<SelectOption>? Values = null)
 {
     /// <summary>Keep suggesting this qualifier after it has been used in the current conjunction.</summary>

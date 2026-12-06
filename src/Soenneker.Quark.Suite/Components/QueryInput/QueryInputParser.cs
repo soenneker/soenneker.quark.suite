@@ -22,7 +22,7 @@ public static class QueryInputParser
         var errors = new List<string>();
         QueryInputExpression? conjunction = null, disjunction = null;
         QueryInputOperator? pending = null;
-        foreach (QueryInputToken token in Tokenize(query))
+        foreach (QueryInputToken token in Tokenize(query, fields))
         {
             if (!token.Closed) errors.Add($"Unclosed quote at position {token.Start}.");
             if (IsOperator(token))
@@ -46,6 +46,10 @@ public static class QueryInputParser
                 if (excluded) key = key[1..];
                 string value = token.Text[(token.Colon + 1)..];
                 if (key.Length == 0) errors.Add($"Missing field at position {token.Start}.");
+                else if (fields is not null && IsBranch(fields, key))
+                {
+                    if (value.Length > 0) errors.Add($"Choose a qualifier under '{key}'.");
+                }
                 else if (fields is not null && !fields.Any(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase)))
                     errors.Add($"Unknown field '{key}'.");
                 if (value.Length == 0) errors.Add($"Missing value for '{key}'.");
@@ -76,7 +80,13 @@ public static class QueryInputParser
     public static string Quote(string value) => value.Length == 0 || string.Equals(value, "AND", StringComparison.OrdinalIgnoreCase) || string.Equals(value, "OR", StringComparison.OrdinalIgnoreCase) || value.Any(c => char.IsWhiteSpace(c) || c is '"' or '\\' or ':')
         ? "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"" : value;
 
-    internal static IReadOnlyList<QueryInputToken> Tokenize(string query)
+    internal static bool IsBranch(IReadOnlyList<QueryInputField> fields, string path)
+    {
+        string prefix = path + ":";
+        return fields.Any(f => f.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal static IReadOnlyList<QueryInputToken> Tokenize(string query, IReadOnlyList<QueryInputField>? fields = null)
     {
         var tokens = new List<QueryInputToken>();
         using var value = new PooledStringBuilder(stackalloc char[128]);
@@ -85,7 +95,7 @@ public static class QueryInputParser
         {
             if (char.IsWhiteSpace(query[i])) { i++; continue; }
             int start = i, colon = -1;
-            bool quoted = false, hasQuotes = false;
+            bool quoted = false, hasQuotes = false, readingQualifier = true;
             value.Clear();
             for (; i < query.Length; i++)
             {
@@ -93,7 +103,12 @@ public static class QueryInputParser
                 if (c == '\\' && i + 1 < query.Length && query[i + 1] is '"' or '\\') { value.Append(query[++i]); continue; }
                 if (c == '"') { quoted = !quoted; hasQuotes = true; continue; }
                 if (!quoted && char.IsWhiteSpace(c)) break;
-                if (!quoted && c == ':' && colon < 0) colon = value.Length;
+                if (!quoted && c == ':' && readingQualifier)
+                {
+                    // Only a configured branch consumes another separator. Colons in leaf values are literal.
+                    colon = value.Length;
+                    readingQualifier = fields is not null && IsBranch(fields, query[start..i].TrimStart('-'));
+                }
                 value.Append(c);
             }
             tokens.Add(new QueryInputToken(start, i, value.ToString(), colon, !quoted, hasQuotes));
