@@ -6,6 +6,24 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public void BadgeAnchor_positions_optional_content_independently_of_the_child()
+    {
+        var cut = Render<BadgeAnchor>(parameters => parameters
+            .Add(p => p.ChildContent, "Message"));
+
+        cut.Find("[data-slot='badge-anchor']").TextContent.Trim().Should().Be("Message");
+        cut.FindAll("[data-slot='badge-anchor-overlay']").Should().BeEmpty();
+
+        cut.Render(parameters => parameters.Add(p => p.BadgeContent, "Liked"));
+        var overlay = cut.Find("[data-slot='badge-anchor-overlay']");
+        overlay.TextContent.Should().Be("Liked");
+        overlay.ClassList.Should().Contain("top-0").And.Contain("right-0");
+
+        cut.Render(parameters => parameters.Add(p => p.Corner, BadgeCorner.BottomLeft));
+        cut.Find("[data-slot='badge-anchor-overlay']").ClassList.Should().Contain("bottom-0").And.Contain("left-0");
+    }
+
+    [Test]
     public void Anchor_underline_offset_updates_and_overrides_presets()
     {
         var preset = new QuarkPresetToken("link-offset", static context => context.UnderlineOffset = UnderlineOffset.Is2);

@@ -1,0 +1,39 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+@implements IBadgeAnchor
+
+<div @attributes="BuildAttributes()">
+    @ChildContent
+    @if (BadgeContent is not null)
+    {
+        <div data-slot="badge-anchor-overlay" class="absolute z-10 flex @CornerClasses">@BadgeContent</div>
+    }
+</div>
+
+@code {
+    [Parameter] public RenderFragment? BadgeContent { get; set; }
+    [Parameter] public BadgeCorner Corner { get; set; } = BadgeCorner.TopRight;
+
+    private string CornerClasses => Corner.Value switch
+    {
+        BadgeCorner.TopLeftValue => "top-0 left-0 -translate-x-1/2 -translate-y-1/2",
+        BadgeCorner.BottomLeftValue => "bottom-0 left-0 -translate-x-1/2 translate-y-1/2",
+        BadgeCorner.BottomRightValue => "bottom-0 right-0 translate-x-1/2 translate-y-1/2",
+        _ => "top-0 right-0 translate-x-1/2 -translate-y-1/2"
+    };
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "badge-anchor";
+        Position ??= Quark.Position.Relative;
+        Display ??= Quark.Display.InlineGrid;
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Corner);
+        hc.Add(BadgeContent);
+    }
+}
