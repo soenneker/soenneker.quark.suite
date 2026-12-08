@@ -88,7 +88,7 @@
                                 }
                             </Div>
                         </Div>
-                        @if (IsWorking(file))
+                        @if (IsWorking(file) && !(file.State == FileDropZoneState.Processing && file.ProcessingStages is { Count: > 0 }))
                         {
                             <Div Display="_renderCss12" ItemsAlign="_staticCss1" Gap="_renderCss13" MaxWidth='_staticCss2'>
                                 <Div Role="status" TextSize="_renderCss3" TextAlign="_renderCss24">@view.StatusText</Div>
@@ -125,6 +125,40 @@
                             </Button>
                         }
                     </Div>
+                    @if (file.State == FileDropZoneState.Processing && file.ProcessingStages is { Count: > 0 } stages)
+                    {
+                        <ul aria-label="@($"Processing stages for {file.Name}")" class="mx-2 mb-2 space-y-1.5 border-t border-border pt-2">
+                            @foreach (var stage in stages)
+                            {
+                                var percent = stage.Value.HasValue ? Math.Clamp(stage.Value.Value, 0, 100) : (int?)null;
+                                <li @key="stage.Key" class="flex items-center gap-2 text-xs text-muted-foreground">
+                                    <span role="progressbar" aria-label="@($"{file.Name}: {stage.Key}")" aria-valuemin="0" aria-valuemax="100"
+                                          aria-valuenow="@percent" class="flex size-4 shrink-0 items-center justify-center text-foreground">
+                                        @if (percent is null)
+                                        {
+                                            <Spinner Size="_renderCss18" Decorative="true" />
+                                        }
+                                        else if (percent == 100)
+                                        {
+                                            <Icon Name="LucideIcon.Check" Size="_renderCss18" aria-hidden="true" />
+                                        }
+                                        else
+                                        {
+                                            <svg viewBox="0 0 16 16" aria-hidden="true" class="size-4 -rotate-90" fill="none" stroke="currentColor" stroke-width="1.5">
+                                                <circle cx="8" cy="8" r="6" opacity="0.2" />
+                                                <circle cx="8" cy="8" r="6" pathLength="100" stroke-dasharray="100" stroke-dashoffset="@(100 - percent)" stroke-linecap="round" />
+                                            </svg>
+                                        }
+                                    </span>
+                                    <span class="min-w-0 flex-1 wrap-anywhere">@stage.Key</span>
+                                    @if (percent.HasValue)
+                                    {
+                                        <span class="shrink-0 tabular-nums">@percent%</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
                     @if (HasError(file))
                     {
                         <Div data-slot="file-drop-zone-error" Display="_renderCss12" ItemsAlign="_staticCss1" Gap="_renderCss13"
@@ -486,28 +520,40 @@
         _operations[id] = cts;
         try
         {
-            await Update(id, item => item with { State = FileDropZoneState.Uploading, Progress = 0, Error = null, StatusText = null });
+            await Update(id, item => item with { State = FileDropZoneState.Uploading, Progress = 0, ProcessingStages = null, Error = null, StatusText = null });
+            bool CanReport() => !_disposed.Value && !cts.IsCancellationRequested && _operations.TryGetValue(id, out var current) && current == cts;
             var request = new FileDropZoneUploadRequest(source.File, file, MaxFileSize, cts.Token, (state, progress, text) => InvokeAsync(async () =>
             {
-                if (_disposed.Value || cts.IsCancellationRequested || !_operations.TryGetValue(id, out var current) || current != cts) return;
+                if (!CanReport()) return;
                 await Update(id, (State: state, Progress: progress.HasValue ? Math.Clamp(progress.Value, 0, 100) : (int?)null, Text: text),
-                    static (item, update) => item with { State = update.State, Progress = update.Progress, StatusText = update.Text });
+                    static (item, update) => item with { State = update.State, Progress = update.Progress, ProcessingStages = null, StatusText = update.Text });
+            }), (name, percent) => InvokeAsync(() =>
+            {
+                if (!CanReport()) return Task.CompletedTask;
+                return Update(id, item =>
+                {
+                    var stages = item.ProcessingStages is null
+                        ? new Dictionary<string, int?>()
+                        : new Dictionary<string, int?>(item.ProcessingStages);
+                    stages[name] = percent.HasValue ? Math.Clamp(percent.Value, 0, 100) : null;
+                    return item with { State = FileDropZoneState.Processing, ProcessingStages = stages, StatusText = null, Progress = null };
+                });
             }));
             var result = await handler(request, cts.Token);
             // A handler that successfully persisted despite cancellation still supplies a deletable server ID.
             if (string.IsNullOrWhiteSpace(result.ServerId)) throw new InvalidOperationException("The upload did not return a file identifier.");
             if (result.State != FileDropZoneState.Complete && result.State != FileDropZoneState.Processing)
                 throw new InvalidOperationException("An upload result must be complete or processing.");
-            await Update(id, item => item with { ServerId = result.ServerId, State = result.State, Progress = result.Progress, StatusText = result.StatusText, Error = null });
+            await Update(id, item => item with { ServerId = result.ServerId, State = result.State, ProcessingStages = result.State == FileDropZoneState.Processing ? result.ProcessingStages : null, Progress = result.Progress, StatusText = result.StatusText, Error = null });
             _browserFiles.Remove(id);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            await Update(id, item => item with { State = FileDropZoneState.Canceled, Progress = null, StatusText = null });
+            await Update(id, item => item with { State = FileDropZoneState.Canceled, ProcessingStages = null, Progress = null, StatusText = null });
         }
         catch (Exception ex)
         {
-            await Update(id, item => item with { State = FileDropZoneState.Failed, Error = ex.Message, Progress = null, StatusText = null });
+            await Update(id, item => item with { State = FileDropZoneState.Failed, ProcessingStages = null, Error = ex.Message, Progress = null, StatusText = null });
         }
         finally
         {

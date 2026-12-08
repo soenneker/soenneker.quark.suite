@@ -70,7 +70,7 @@
     private readonly IReadOnlyList<FileDropZoneFile> _states = [
         new() { Name = "company-profile.pdf", Size = 1835008, State = FileDropZoneState.Uploading, Progress = 64 },
         new() { Name = "registration-document.pdf", Size = 248320, ServerId = "scan-document", State = FileDropZoneState.Processing, StatusText = "Checking for viruses" },
-        new() { Name = "team-photo.jpg", Size = 3145728, ServerId = "photo", State = FileDropZoneState.Processing, StatusText = "Optimizing image", Progress = 38 },
+        new() { Name = "team-photo.jpg", Size = 3145728, ServerId = "photo", State = FileDropZoneState.Processing, ProcessingStages = new Dictionary<string, int?> { ["Optimizing image"] = 38, ["Creating thumbnail"] = null } },
         new() { Name = "signed-agreement.pdf", Size = 524288, ServerId = "agreement" }
     ];
 
@@ -87,14 +87,24 @@
             await Task.Delay(120, cancellationToken);
         }
         if (fail) throw new InvalidOperationException("Upload interrupted. Try again.");
-        await request.ReportProcessingProgress("Checking for viruses");
-        await Task.Delay(2000, cancellationToken);
-        for (var percent = 0; percent <= 100; percent += 25)
-        {
-            await request.ReportProcessingProgress("Preparing document", percent);
-            await Task.Delay(200, cancellationToken);
-        }
+        await Task.WhenAll(Scan(), Prepare());
         return new FileDropZoneUploadResult { ServerId = Guid.NewGuid().ToString("N") };
+
+        async Task Scan()
+        {
+            await request.ReportProcessingStage("Checking for viruses");
+            await Task.Delay(2000, cancellationToken);
+            await request.ReportProcessingStage("Checking for viruses", 100);
+        }
+
+        async Task Prepare()
+        {
+            for (var percent = 0; percent <= 100; percent += 25)
+            {
+                await request.ReportProcessingStage("Preparing document", percent);
+                await Task.Delay(200, cancellationToken);
+            }
+        }
     }
 
     private static async ValueTask SimulateDelete(FileDropZoneFile file, CancellationToken cancellationToken) => await Task.Delay(700, cancellationToken);
@@ -113,7 +123,9 @@
             // ValueTask<FileDropZoneUploadResult> UploadDocument(FileDropZoneUploadRequest request, CancellationToken ct)
             //   await using var stream = request.OpenReadStream();
             //   await request.ReportUploadProgress(percentTransferred);
-            //   await request.ReportProcessingProgress("Checking for viruses");
+            //   Each concurrent worker reports its own stage on the same request.
+            //   await request.ReportProcessingStage("Checking for viruses");
+            //   await request.ReportProcessingStage("Preparing document", percentPrepared);
             //   return new FileDropZoneUploadResult { ServerId = id };
             //   For background scans, also set State = FileDropZoneState.Processing.
             // ValueTask DeleteDocument(FileDropZoneFile file, CancellationToken ct)
@@ -169,7 +181,7 @@
             private IReadOnlyList<FileDropZoneFile> files = [
                 new() { Name = "company-profile.pdf", Size = 1835008, State = FileDropZoneState.Uploading, Progress = 64 },
                 new() { Name = "registration-document.pdf", Size = 248320, ServerId = "scan-document", State = FileDropZoneState.Processing, StatusText = "Checking for viruses" },
-                new() { Name = "team-photo.jpg", Size = 3145728, ServerId = "photo", State = FileDropZoneState.Processing, StatusText = "Optimizing image", Progress = 38 },
+                new() { Name = "team-photo.jpg", Size = 3145728, ServerId = "photo", State = FileDropZoneState.Processing, ProcessingStages = new Dictionary<string, int?> { ["Optimizing image"] = 38, ["Creating thumbnail"] = null } },
                 new() { Name = "signed-agreement.pdf", Size = 524288, ServerId = "agreement" }
             ];
         }

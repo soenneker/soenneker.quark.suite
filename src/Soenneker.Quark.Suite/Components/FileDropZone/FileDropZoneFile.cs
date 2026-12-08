@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Soenneker.Blazor.Utils.Ids;
 
 namespace Soenneker.Quark;
@@ -21,6 +22,8 @@ public sealed record FileDropZoneFile
     public FileDropZoneState State { get; init; } = FileDropZoneState.Complete;
     /// <summary>Progress of the current stage, from zero to 100; null means indeterminate.</summary>
     public int? Progress { get; init; }
+    /// <summary>Concurrent processing stages keyed by display name. Each percentage may be null for indeterminate progress.</summary>
+    public IReadOnlyDictionary<string, int?>? ProcessingStages { get; init; }
     /// <summary>Optional stage text, such as “Checking for viruses”.</summary>
     public string? StatusText { get; init; }
     /// <summary>A user-facing operation error. Delete failures leave the file available for another attempt.</summary>

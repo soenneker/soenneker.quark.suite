@@ -11,6 +11,42 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public async Task FileDropZone_concurrent_operations_keep_their_own_progress(CancellationToken cancellationToken)
+    {
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = Render<FileDropZone>(p => p.Add(c => c.Upload, async (request, ct) =>
+        {
+            await Task.WhenAll(
+                Task.Run(() => request.ReportProcessingStage("Virus scan"), ct),
+                Task.Run(() => request.ReportProcessingStage("Create preview", 15), ct));
+            await request.ReportProcessingStage("Create preview", 70);
+            await finish.Task.WaitAsync(ct);
+            return new FileDropZoneUploadResult { ServerId = "saved" };
+        }));
+        var input = cut.FindComponent<InputFile>();
+        var upload = Task.Run(() => input.UploadFiles(InputFileContent.CreateFromText("abc", "document.pdf")), cancellationToken);
+        try
+        {
+            await cut.WaitForAssertionAsync(() =>
+            {
+                cut.FindAll("[role=progressbar]").Should().HaveCount(2);
+                cut.Find("[role=progressbar][aria-label='document.pdf: Virus scan']").HasAttribute("aria-valuenow").Should().BeFalse();
+                cut.Find("[role=progressbar][aria-label='document.pdf: Create preview']").GetAttribute("aria-valuenow").Should().Be("70");
+            }, TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            finish.TrySetResult();
+            await upload.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+        }
+        await cut.WaitForAssertionAsync(() =>
+        {
+            cut.Instance.Files.Single().State.Should().Be(FileDropZoneState.Complete);
+            cut.FindAll("[role=progressbar]").Should().BeEmpty();
+        });
+    }
+
+    [Test]
     public async Task FileDropZone_keyboard_reorders_current_state_and_ignores_invalid_or_disabled_actions()
     {
         var cut = Render<FileDropZone>(p => p.Add(c => c.Files, [

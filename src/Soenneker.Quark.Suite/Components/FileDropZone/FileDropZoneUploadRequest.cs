@@ -10,17 +10,19 @@ namespace Soenneker.Quark;
 public sealed class FileDropZoneUploadRequest
 {
     private readonly Func<FileDropZoneState, int?, string?, Task> _report;
+    private readonly Func<string, int?, Task> _reportStage;
     private readonly long _maxFileSize;
     private readonly CancellationToken _cancellationToken;
 
     internal FileDropZoneUploadRequest(IBrowserFile browserFile, FileDropZoneFile file, long maxFileSize,
-        CancellationToken cancellationToken, Func<FileDropZoneState, int?, string?, Task> report)
+        CancellationToken cancellationToken, Func<FileDropZoneState, int?, string?, Task> report, Func<string, int?, Task> reportStage)
     {
         BrowserFile = browserFile;
         File = file;
         _maxFileSize = maxFileSize;
         _cancellationToken = cancellationToken;
         _report = report;
+        _reportStage = reportStage;
     }
 
     /// <summary>The selected file. Treat its name, size, and MIME type as untrusted client metadata.</summary>
@@ -39,4 +41,11 @@ public sealed class FileDropZoneUploadRequest
         : _report(FileDropZoneState.Uploading, percent, null);
     /// <summary>Reports server work separately from transfer progress. Null percent displays an indeterminate bar.</summary>
     public Task ReportProcessingProgress(string statusText, int? percent = null) => _report(FileDropZoneState.Processing, percent, statusText);
+
+    /// <summary>Updates one concurrent processing stage by display name, preserving other stages. Null progress indicates work of unknown duration.</summary>
+    public Task ReportProcessingStage(string name, int? percent = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        return _reportStage(name, percent);
+    }
 }
