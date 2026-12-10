@@ -1,16 +1,23 @@
 const instances = new WeakMap();
 
-export function initialize(element, options) {
+export function initialize(element, options, callback) {
   destroy(element);
 
   if (!element) {
     return;
   }
 
-  const show = () => element.setAttribute("data-scroll-reveal-state", "visible");
+  const show = () => {
+    if (element.getAttribute("data-scroll-reveal-state") === "visible") return;
+    element.setAttribute("data-scroll-reveal-state", "visible");
+    callback?.invokeMethodAsync("NotifyReveal").catch(error => {
+      if (element.isConnected) console.error("ScrollReveal callback failed.", error);
+    });
+  };
   const hide = () => element.setAttribute("data-scroll-reveal-state", "hidden");
 
   if (options?.disabled === true || !("IntersectionObserver" in window)) {
+    element.removeAttribute("data-scroll-reveal-state");
     show();
     return;
   }
@@ -18,6 +25,7 @@ export function initialize(element, options) {
   hide();
 
   const observer = new IntersectionObserver((entries) => {
+    if (!instances.has(element) || instances.get(element).observer !== observer) return;
     const entry = entries[entries.length - 1];
 
     if (entry.isIntersecting) {
@@ -36,6 +44,7 @@ export function initialize(element, options) {
 
   observer.observe(element);
   instances.set(element, {
+    observer,
     dispose: () => {
       observer.disconnect();
       element.removeAttribute("data-scroll-reveal-state");

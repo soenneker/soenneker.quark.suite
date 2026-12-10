@@ -24,14 +24,17 @@ public sealed class ScrollRevealInterop : IScrollRevealInterop, IAsyncDisposable
         _moduleImportUtil = moduleImportUtil;
     }
 
-    public async ValueTask Initialize(ElementReference element, ScrollRevealInteropOptions options, CancellationToken cancellationToken = default)
+    public ValueTask Initialize(ElementReference element, ScrollRevealInteropOptions options, CancellationToken cancellationToken = default) =>
+        Initialize(element, options, null, cancellationToken);
+
+    public async ValueTask Initialize(ElementReference element, ScrollRevealInteropOptions options, DotNetObjectReference<ScrollReveal>? callback, CancellationToken cancellationToken = default)
     {
         var linked = _cancellationScope.CancellationToken.Link(cancellationToken, out var source);
 
         using (source)
         {
             var module = await _moduleImportUtil.GetContentModuleReference(ModulePath, linked);
-            await module.InvokeVoidWithContextAsync("initialize", linked, element, JsonSerializer.SerializeToElement(options, QuarkInteropJsonContext.Default.ScrollRevealInteropOptions));
+            await module.InvokeVoidWithContextAsync("initialize", linked, element, JsonSerializer.SerializeToElement(options, QuarkInteropJsonContext.Default.ScrollRevealInteropOptions), callback);
         }
     }
 

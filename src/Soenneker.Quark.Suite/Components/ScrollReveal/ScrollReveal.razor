@@ -12,6 +12,17 @@
 
 <div @ref="_element" @attributes="BuildAttributes()">
     @ChildContent
+    @if ((_revealing || Loading) && (LoadingContent is not null || ShowSpinner))
+    {
+        @if (LoadingContent is not null)
+        {
+            @LoadingContent
+        }
+        else
+        {
+            <Spinner Size="Quark.Size.Is5" aria-label="Loading" />
+        }
+    }
 </div>
 
 @code {
@@ -25,6 +36,37 @@
     private ValueAtomicBool _initialized;
     private ValueAtomicBool _disposed = new(false);
     private int _configurationHash;
+    private DotNetObjectReference<ScrollReveal>? _callback;
+    private bool _revealing;
+
+    /// <summary>Invoked when the content becomes visible.</summary>
+    [Parameter] public EventCallback OnReveal { get; set; }
+
+    /// <summary>Shows the default spinner during the reveal callback or while Loading is true.</summary>
+    [Parameter] public bool ShowSpinner { get; set; }
+
+    /// <summary>Keeps the loading indicator visible during an externally initiated request.</summary>
+    [Parameter] public bool Loading { get; set; }
+
+    /// <summary>Supplies a custom loading indicator in place of the default spinner.</summary>
+    [Parameter] public RenderFragment? LoadingContent { get; set; }
+
+    [JSInvokable]
+    public Task NotifyReveal() => InvokeAsync(async () =>
+    {
+        if (_disposed.Value || _revealing || !OnReveal.HasDelegate) return;
+        _revealing = true;
+        RequestContentRender();
+        try
+        {
+            await OnReveal.InvokeAsync();
+        }
+        finally
+        {
+            _revealing = false;
+            if (!_disposed.Value) RequestContentRender();
+        }
+    });
 
     /// <summary>
     /// Gets or sets the direction content travels from.
@@ -104,7 +146,7 @@
                         RootMargin = RootMargin,
                         Once = Once,
                         Disabled = Disabled
-                    });
+                    }, callback: OnReveal.HasDelegate ? (_callback ??= DotNetObjectReference.Create(this)) : null);
 
                     _configurationHash = configurationHash;
                     _initialized.Value = true;
@@ -143,6 +185,10 @@
     protected override void ComputeRenderKeyCore(ref HashCode hc)
     {
         base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Loading);
+        hc.Add(LoadingContent);
+        hc.Add(ShowSpinner);
+        hc.Add(_revealing);
         hc.Add(Direction);
         hc.Add(Distance);
         hc.Add(RevealDuration);
@@ -153,6 +199,7 @@
         hc.Add(RootMargin);
         hc.Add(Once);
         hc.Add(Disabled);
+        hc.Add(OnReveal.HasDelegate);
     }
 
     private int GetConfigurationHash()
@@ -162,6 +209,7 @@
         hc.Add(RootMargin);
         hc.Add(Once);
         hc.Add(Disabled);
+        hc.Add(OnReveal.HasDelegate);
         return hc.ToHashCode();
     }
 
@@ -213,6 +261,7 @@
 
         finally
         {
+            _callback?.Dispose();
             await base.DisposeAsync();
         }
     }

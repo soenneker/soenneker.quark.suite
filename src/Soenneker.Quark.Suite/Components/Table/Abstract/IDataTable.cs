@@ -35,6 +35,13 @@ public interface IDataTable : ICancellableElement
     /// <summary>Loads and appends the next page. Sorting and filtering should replace RowKeys and reset their data.</summary>
     EventCallback LoadMoreRows { get; set; }
 
+    /// <summary>Bind to control a single expanded detail row by its stable key. Null collapses all details. Without a binding, detail rows expand independently.</summary>
+    string? ExpandedRowKey { get; set; }
+    /// <summary>Receives the requested detail row key or null when the open row is collapsed.</summary>
+    EventCallback<string?> ExpandedRowKeyChanged { get; set; }
+    /// <summary>Allows clicking a typed row to toggle its detail template. Interactive content in custom cell templates can stop click propagation.</summary>
+    bool ExpandOnRowClick { get; set; }
+
     /// <summary>Enables checkbox cells on rows with SelectionKey or SelectionHeader set. Defaults to false.</summary>
     bool SelectionEnabled { get; set; }
 

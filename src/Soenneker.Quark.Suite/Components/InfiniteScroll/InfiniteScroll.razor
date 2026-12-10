@@ -8,7 +8,16 @@
 <div @attributes="BuildAttributes()">
     @ChildContent
     <div @ref="_sentinel" aria-hidden="true"></div>
-    @if (Loading || _requesting)
+    @if (LoadingContent is null && (CanLoad || Loading || _requesting))
+    {
+        <Div Display="Quark.Display.Flex" Justify="Quark.Justify.Center" ItemsAlign="Quark.Items.Center" Height="Quark.Height.Is12">
+            @if (Loading || _requesting)
+            {
+                <Spinner Size="Quark.Size.Is5" aria-label="Loading more items" />
+            }
+        </Div>
+    }
+    else if (Loading || _requesting)
     {
         <div role="status">@LoadingContent</div>
     }

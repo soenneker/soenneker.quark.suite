@@ -9,6 +9,7 @@ using AwesomeAssertions;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Soenneker.Quark.Gen.Lucide.Generated;
 namespace Soenneker.Quark.Suite.Tests;
 public sealed class WorkflowTests : BunitContext
 {
@@ -62,6 +63,42 @@ public sealed class WorkflowTests : BunitContext
         cut.Find("th[scope='col']").GetAttribute("style").Should().Contain("position:sticky");
         await cut.Find("input[aria-label='Select all rows']").ChangeAsync(new ChangeEventArgs { Value = true });
         cut.Instance.SelectedKeys.Should().BeEquivalentTo(new[] { "elsewhere", "2", "10" });
+    }
+
+    [Test]
+    public async Task DataTable_detail_triggers_expand_independently_until_a_single_key_is_bound()
+    {
+        Services.AddLucideIconsAsScoped();
+        var data = new DataTableData<string>
+        {
+            Items = ["first", "second"],
+            RowKey = item => item,
+            Columns = [new() { Key = "name", Title = "Name", Value = item => item }],
+            DetailTemplate = item => builder => builder.AddContent(0, $"Details for {item}")
+        };
+        var cut = Render<DataTable>(p => p.Add(c => c.Data, data));
+        const string trigger = "button[data-slot='table-row-trigger']";
+        const string openDetails = "tr[data-slot='table-row-detail'][data-state='open']";
+        cut.Markup.Should().NotContain("Details for first");
+        await cut.FindAll(trigger)[0].ClickAsync();
+        await cut.FindAll(trigger)[1].ClickAsync();
+        cut.FindAll(openDetails).Count.Should().Be(2);
+        cut.Find(openDetails + " td").GetAttribute("colspan").Should().Be("2");
+
+        string? requested = null;
+        cut.Render(p => p.Add(c => c.ExpandedRowKey, "second")
+            .Add(c => c.ExpandedRowKeyChanged, (string? key) => { requested = key; })
+            .Add(c => c.ExpandOnRowClick, true));
+        cut.FindAll(openDetails).Should().ContainSingle();
+        cut.Find(openDetails).TextContent.Should().Contain("Details for second");
+        await cut.FindAll("tr[data-slot='table-row']")[0].ClickAsync();
+        requested.Should().Be("first");
+        cut.Render(p => p.Add(c => c.ExpandedRowKey, requested));
+        cut.Find(openDetails).TextContent.Should().Contain("Details for first");
+        await cut.FindAll(trigger)[0].ClickAsync();
+        requested.Should().BeNull();
+        cut.Render(p => p.Add(c => c.ExpandedRowKey, requested));
+        cut.FindAll(openDetails).Should().BeEmpty();
     }
 
     [Test]

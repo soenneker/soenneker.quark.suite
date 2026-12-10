@@ -18,6 +18,7 @@ public static class ScrollRevealRegistrar
     public static IServiceCollection AddQuarkScrollRevealAsScoped(this IServiceCollection services)
     {
         services.AddResourceLoaderAsScoped();
+        services.AddQuarkSpinnerAsScoped();
 
         services.AddModuleImportUtilAsScoped().TryAddScoped<IScrollRevealInterop, ScrollRevealInterop>();
         return services;

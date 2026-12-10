@@ -122,25 +122,48 @@
                 @foreach (var item in PageItems())
                 {
                     var key = RowKey(item);
-                    <tr @key="key" aria-level="@(ParentKey is null ? null : (int?)(_depth[key] + 1))" aria-expanded="@Expansion(key)" class="border-b" aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)">
-                        @RowCells(item, key)
-                    </tr>
-                    @if (_expanded.Contains(key) && DetailTemplate is not null) { <tr><td colspan="@(VisibleColumns().Count + (SelectionEnabled ? 1 : 0) + 1)" class="p-3">@DetailTemplate(item)</td></tr> }
+                    @if (DetailTemplate is not null)
+                    {
+                        var expanded = IsDetailExpanded(key);
+                        <ExpandableTr @key="key" Key="@key" Expanded="@expanded" ExpandedChanged="value => SetDetailExpanded(key, value)"
+                                      Colspan="@RenderedColumnCount" RenderDetailOnFirstExpand="true"
+                                      aria-level="@(ParentKey is null ? null : (int?)(_depth[key] + 1))"
+                                      aria-expanded="@(ParentKey is null ? (expanded ? "true" : "false") : Expansion(key))"
+                                      aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)"
+                                      @onclick="@(Owner.ExpandOnRowClick ? EventCallback.Factory.Create<MouseEventArgs>(this, () => SetDetailExpanded(key, !expanded)) : default)">
+                            <ChildContent>@RowCells(item, key)</ChildContent>
+                            <DetailContent><div class="p-3">@DetailTemplate(item)</div></DetailContent>
+                        </ExpandableTr>
+                    }
+                    else
+                    {
+                        <tr @key="key" aria-level="@(ParentKey is null ? null : (int?)(_depth[key] + 1))" aria-expanded="@Expansion(key)" class="border-b" aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)">
+                            @RowCells(item, key)
+                        </tr>
+                    }
                 }
                 @if (PageItems().Count == 0) { <tr><td colspan="@(Math.Max(1, VisibleColumns().Count + (SelectionEnabled ? 1 : 0) + (DetailTemplate is not null ? 1 : 0)))" class="p-4 text-center">@Text["NoResults"]</td></tr> }
             </tbody>
     </text>;
 
     private RenderFragment RowCells(TItem item, string key) => @<text>
-                        @if (SelectionEnabled) { <td class="p-2"><input type="checkbox" aria-label="@(Text["Select"] + " " + key)" checked="@IsSelected(key)" @onchange="e => SelectRow(key, e.Value is true)" /></td> }
-                        @if (DetailTemplate is not null) { <td><button type="button" aria-label="@Text[_expanded.Contains(key) ? "Collapse" : "Expand"]" aria-expanded="@(_expanded.Contains(key) ? "true" : "false")" @onclick="() => Toggle(key)">@(_expanded.Contains(key) ? "−" : "+")</button></td> }
+                        @if (SelectionEnabled) { <td class="p-2"><input @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="checkbox" aria-label="@(Text["Select"] + " " + key)" checked="@IsSelected(key)" @onchange="e => SelectRow(key, e.Value is true)" /></td> }
+                        @if (DetailTemplate is not null)
+                        {
+                            <td @onclick:stopPropagation="true">
+                                <ExpandableTrTrigger AriaLabel="@Text[IsDetailExpanded(key) ? "Collapse" : "Expand"]">
+                                    <Icon Name="LucideIcon.ChevronRight" Size="Quark.Size.Is4" AriaHidden="true"
+                                          Rotate="@(IsDetailExpanded(key) ? Quark.Rotate.Is90 : Quark.Rotate.Is0)" />
+                                </ExpandableTrTrigger>
+                            </td>
+                        }
                         @foreach (var preference in VisibleColumns())
                         {
                             var column = _columnMap[preference.Key];
                             <td @key="column.Key" class="bg-background p-2 align-top" style="@ColumnStyle(preference)">
                                 @if (ParentKey is not null && preference == VisibleColumns()[0])
                                 {
-                                    <button @ref="_rowButtons[key]" type="button" style="@($"margin-inline-start:{_depth[key]}rem")"
+                                    <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" @ref="_rowButtons[key]" type="button" style="@($"margin-inline-start:{_depth[key]}rem")"
                                             aria-label="@key" aria-expanded="@Expansion(key)"
                                             @onkeydown="e => Navigate(key, e.Key)" @onclick="() => ToggleBranch(key)">
                                         @(_branches.Contains(key) ? (State.ExpandedRowKeys.Contains(key) ? "▾" : "▸") : "•")
@@ -149,15 +172,15 @@
                                 @if (_editing is not null && _editingKey == key && _editing.ColumnKey == column.Key)
                                 {
                                     @if (column.EditTemplate is not null) { @column.EditTemplate(_editing) }
-                                    else { <input aria-label="@column.Title" class="w-full rounded border bg-background p-1" @bind="_editing.Value" disabled="@_saving" /> }
-                                    <button type="button" disabled="@_saving" @onclick="Commit">@Text["Save"]</button>
-                                    <button type="button" disabled="@_saving" @onclick="() => { _editing = null; _editError = false; }">@Text["Cancel"]</button>
+                                    else { <input @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" aria-label="@column.Title" class="w-full rounded border bg-background p-1" @bind="_editing.Value" disabled="@_saving" /> }
+                                    <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="button" disabled="@_saving" @onclick="Commit">@Text["Save"]</button>
+                                    <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="button" disabled="@_saving" @onclick="() => { _editing = null; _editError = false; }">@Text["Cancel"]</button>
                                     @if (_editError) { <span role="alert">@Text["SaveError"]</span> }
                                 }
                                 else
                                 {
                                     @if (column.Template is not null) { @column.Template(item) } else { @Convert.ToString(column.Value(item), Text.Culture) }
-                                    @if (column.Editable && SaveEdit is not null) { <button type="button" class="ms-2 underline" aria-label="@(Text["Edit"] + " " + column.Title)" @onclick="() => BeginEdit(item, column)">@Text["Edit"]</button> }
+                                    @if (column.Editable && SaveEdit is not null) { <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="button" class="ms-2 underline" aria-label="@(Text["Edit"] + " " + column.Title)" @onclick="() => BeginEdit(item, column)">@Text["Edit"]</button> }
                                 }
                             </td>
                         }
@@ -518,7 +541,22 @@
         return Change(State with { Sorts = sorts });
     }
 
-    private void Toggle(string key) { if (!_expanded.Add(key)) _expanded.Remove(key); }
+    private bool IsDetailExpanded(string key) => Owner.ExpandedRowKeyChanged.HasDelegate || Owner.ExpandedRowKey is not null
+        ? string.Equals(Owner.ExpandedRowKey, key, StringComparison.Ordinal)
+        : _expanded.Contains(key);
+
+    private Task SetDetailExpanded(string key, bool expanded)
+    {
+        if (Owner.ExpandedRowKeyChanged.HasDelegate || Owner.ExpandedRowKey is not null)
+            return Owner.ExpandedRowKeyChanged.InvokeAsync(expanded ? key : null);
+
+        if (expanded)
+            _expanded.Add(key);
+        else
+            _expanded.Remove(key);
+
+        return Task.CompletedTask;
+    }
     private async Task Select(IReadOnlyCollection<string> keys) { SelectedKeys = keys; await SelectedKeysChanged.InvokeAsync(keys); }
     private Task SelectRow(string key, bool selected) => _table?.SetRowSelected(key, selected) ?? Task.CompletedTask;
     private Task SelectPage(ChangeEventArgs e) => _table?.SelectAllRows(e.Value is true) ?? Task.CompletedTask;

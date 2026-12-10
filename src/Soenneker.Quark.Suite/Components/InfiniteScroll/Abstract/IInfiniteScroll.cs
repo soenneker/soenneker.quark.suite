@@ -17,7 +17,7 @@ public interface IInfiniteScroll : IElement
     /// <summary>Fetches and appends the next page. Complete the task after updating content and HasMore.
     /// Handle recoverable errors in the callback and set Disabled until the user retries.</summary>
     EventCallback LoadMore { get; set; }
-    /// <summary>Optional content displayed while loading.</summary>
+    /// <summary>Content displayed below the items while loading. Defaults to a centered spinner.</summary>
     RenderFragment? LoadingContent { get; set; }
 
     /// <summary>Requests the next page if loading is enabled and no request is in progress.

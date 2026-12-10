@@ -41,8 +41,10 @@ public sealed class InfiniteScrollTests : BunitContext
         var cut = Render<InfiniteScroll>(p => p.Add(c => c.LoadMore, () => calls++));
         await cut.InvokeAsync(() => cut.Instance.RequestMore());
         cut.Render(p => p.Add(c => c.HasMore, true).Add(c => c.Loading, true));
+        cut.Find("[data-slot=spinner]").GetAttribute("aria-label").Should().Be("Loading more items");
         await cut.InvokeAsync(() => cut.Instance.RequestMore());
         cut.Render(p => p.Add(c => c.Loading, false).Add(c => c.Disabled, true));
+        cut.FindAll("[data-slot=spinner]").Should().BeEmpty();
         await cut.InvokeAsync(() => cut.Instance.RequestMore());
         calls.Should().Be(0);
         cut.Render(p => p.Add(c => c.Disabled, false));

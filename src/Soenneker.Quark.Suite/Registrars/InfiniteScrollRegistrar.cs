@@ -10,7 +10,7 @@ public static class InfiniteScrollRegistrar
     /// <summary>Adds the scoped interop required by InfiniteScroll.</summary>
     public static IServiceCollection AddQuarkInfiniteScrollAsScoped(this IServiceCollection services)
     {
-        services.AddModuleImportUtilAsScoped().TryAddScoped<IInfiniteScrollInterop, InfiniteScrollInterop>();
+        services.AddQuarkSpinnerAsScoped().AddModuleImportUtilAsScoped().TryAddScoped<IInfiniteScrollInterop, InfiniteScrollInterop>();
         return services;
     }
 }
