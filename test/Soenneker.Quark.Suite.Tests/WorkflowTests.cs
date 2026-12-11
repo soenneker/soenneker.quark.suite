@@ -23,6 +23,26 @@ public sealed class WorkflowTests : BunitContext
         Services.AddSingleton<IQuarkLocalizer>(_localizer); Services.AddSingleton<IInputInterop, InputSelectionTestInterop>(); }
 
     [Test]
+    public async Task Virtual_items_refresh_mutated_keys_sorting_and_pinned_rows()
+    {
+        string[] keys = ["a", "b", "c"];
+        string[] disabled = ["a"];
+        var cut = Render<VirtualItems>(p => p.Add(c => c.ItemKeys, keys).Add(c => c.DisabledKeys, disabled));
+        await cut.InvokeAsync(() => cut.Instance.SetVirtualWindow(1, 1, 24, 24, false, 0, 0, 0));
+        cut.FindAll("[data-virtual-key]").Count.Should().Be(2);
+        await cut.InvokeAsync(() => cut.Instance.SetWindow(1, 1, 24, 24, false));
+        cut.FindAll("[data-virtual-key]").Count.Should().Be(1);
+        keys[1] = "new";
+        cut.Render(p => p.Add(c => c.ItemKeys, keys));
+        cut.Find("[data-virtual-key='new']").HasAttribute("aria-disabled").Should().BeFalse();
+        disabled[0] = "new";
+        cut.Render(p => p.Add(c => c.DisabledKeys, disabled));
+        cut.Find("[data-virtual-key='new']").GetAttribute("aria-disabled").Should().Be("true");
+        cut.Render(p => p.Add(c => c.Sortable, true).Add(c => c.ListId, "board"));
+        cut.Find("[data-sortable-list-id='board'] [data-sortable-id='new']").Should().NotBeNull();
+    }
+
+    [Test]
     public void Nested_filters_use_typed_values_and_roundtrip_without_reflection()
     {
         FilterField[] fields = [new("score", "Score", FilterFieldType.Number), new("name", "Name")];
@@ -424,6 +444,36 @@ public sealed class WorkflowTests : BunitContext
         cut.FindComponent<VirtualItems>().Instance.ItemKeys.Should().Equal("n");
         requests.Select(r => r.PageIndex).Should().Equal(0, 1, 0);
         cut.Instance.State.Search.Should().Be("new");
+    }
+
+    [Test]
+    public async Task Table_reuses_page_keys_and_discards_cancelled_column_drags()
+    {
+        int calls = 0;
+        var data = new DataTableData<string>
+        {
+            Items = ["a", "b", "c"],
+            RowKey = item => { calls++; return item; },
+            DataVersion = 1,
+            Columns = [new() { Key = "first", Title = "First", Value = x => x },
+                       new() { Key = "second", Title = "Second", Value = x => x }]
+        };
+        var cut = Render<DataTable>(p => p.Add(c => c.Data, data).Add(c => c.State, new QuarkViewState { PageSize = 2 }));
+        calls = 0;
+        await cut.FindAll("button").First(x => x.TextContent == "Columns").ClickAsync();
+        calls.Should().Be(0);
+        // Each drag event rerenders the fieldset and replaces its event handlers.
+        AngleSharp.Dom.IElement Column(int index) => cut.FindAll("fieldset [draggable]")[index];
+        await Column(1).DragStartAsync(new());
+        await Column(1).DragEndAsync(new());
+        await Column(0).DropAsync(new());
+        cut.Find("th[scope='col']").TextContent.Should().Contain("First");
+        await Column(1).DragStartAsync(new());
+        await Column(0).DropAsync(new());
+        cut.Find("th[scope='col']").TextContent.Should().Contain("Second");
+        await cut.FindAll("button").First(x => x.TextContent == "Next").ClickAsync();
+        cut.FindAll("tbody tr").Should().ContainSingle();
+        cut.Find("tbody").TextContent.Should().Contain("c");
     }
 
     [Test]

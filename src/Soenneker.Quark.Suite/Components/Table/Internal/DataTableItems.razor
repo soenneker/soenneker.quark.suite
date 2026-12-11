@@ -20,7 +20,7 @@
             @foreach (var preference in Preferences())
             {
                 var column = _columnMap[preference.Key];
-                <div @key="column.Key" class="flex flex-wrap items-center gap-2" draggable="true" @ondragstart="() => _dragColumn = column.Key" @ondragover:preventDefault @ondrop="() => MoveBefore(column.Key)">
+                <div @key="column.Key" class="flex flex-wrap items-center gap-2" draggable="true" @ondragstart="() => _dragColumn = column.Key" @ondragend="() => _dragColumn = null" @ondragover:preventDefault @ondrop="() => MoveBefore(column.Key)">
                     <label><input type="checkbox" checked="@preference.Visible" @onchange="e => UpdateColumn(preference with { Visible = e.Value is true })" /> @column.Title</label>
                     <input type="range" min="64" max="1200" step="8" aria-label="@(column.Title + " " + Text["Width"])" value="@preference.Width" @oninput="e => ResizeColumn(preference, e)" />
                     <select aria-label="@(column.Title + " " + Text["Pin"])" value="@preference.Pin" @onchange="e => Pin(preference, e)">
@@ -119,9 +119,11 @@
     private RenderFragment Rows => @<text>
         @Headers
             <tbody>
-                @foreach (var item in PageItems())
+                @{ var page = PageItems(); }
+                @for (int index = 0; index < page.Count; index++)
                 {
-                    var key = RowKey(item);
+                    var item = page[index];
+                    var key = _pageKeys[index];
                     @if (DetailTemplate is not null)
                     {
                         var expanded = IsDetailExpanded(key);
@@ -142,7 +144,7 @@
                         </tr>
                     }
                 }
-                @if (PageItems().Count == 0) { <tr><td colspan="@(Math.Max(1, VisibleColumns().Count + (SelectionEnabled ? 1 : 0) + (DetailTemplate is not null ? 1 : 0)))" class="p-4 text-center">@Text["NoResults"]</td></tr> }
+                @if (page.Count == 0) { <tr><td colspan="@(Math.Max(1, VisibleColumns().Count + (SelectionEnabled ? 1 : 0) + (DetailTemplate is not null ? 1 : 0)))" class="p-4 text-center">@Text["NoResults"]</td></tr> }
             </tbody>
     </text>;
 
@@ -292,13 +294,13 @@
             var requestedPage = append ? _page + 1 : UseVirtualRows ? 0 : _page;
             var result = await LoadData(new(State, requestedPage, PageSize), cancellation.Token);
             if (version != _requestVersion || cancellation.IsCancellationRequested || IsDisposed) return;
-            var incomingKeys = new HashSet<string>(StringComparer.Ordinal);
+            var incomingKeys = new HashSet<string>(result.Items.Count, StringComparer.Ordinal);
             var incomingOrder = new List<string>(result.Items.Count);
             foreach (var item in result.Items)
             {
                 var key = RowKey(item);
-                if (!incomingKeys.Add(key) || (append && _remoteKeys.Contains(key)))
-                    throw new ArgumentException("Row keys must be unique.");
+                if (key is null || !incomingKeys.Add(key) || (append && _remoteKeys.Contains(key)))
+                    throw new ArgumentException("Row keys must be non-null and unique.");
                 incomingOrder.Add(key);
             }
             if (!append) { _remoteItems.Clear(); _remoteKeys.Clear(); _remoteKeyOrder.Clear(); }
@@ -335,10 +337,20 @@
             _fields = fields;
         }
         _preferences = BuildPreferences();
-        _visibleColumns = _preferences.Where(p => p.Visible).OrderBy(p => p.Pin == DataTableColumnPin.Start ? 0 : p.Pin == DataTableColumnPin.End ? 2 : 1).ToList();
-        _columnStyles = new();
-        var startOffset = 0;
-        var endOffset = _visibleColumns.Where(c => c.Pin == DataTableColumnPin.End).Sum(c => c.Width);
+        // Preserve user order within each pin group without allocating a sort buffer.
+        _visibleColumns = new(_preferences.Count);
+        foreach (var column in _preferences)
+            if (column.Visible && column.Pin == DataTableColumnPin.Start) _visibleColumns.Add(column);
+        foreach (var column in _preferences)
+            if (column.Visible && column.Pin is not (DataTableColumnPin.Start or DataTableColumnPin.End)) _visibleColumns.Add(column);
+        int startOffset = 0, endOffset = 0;
+        foreach (var column in _preferences)
+        {
+            if (!column.Visible || column.Pin != DataTableColumnPin.End) continue;
+            _visibleColumns.Add(column);
+            endOffset = checked(endOffset + column.Width);
+        }
+        _columnStyles = new(_visibleColumns.Count, StringComparer.Ordinal);
         foreach (var column in _visibleColumns)
         {
             if (column.Pin == DataTableColumnPin.End) endOffset -= column.Width;
@@ -358,7 +370,7 @@
         if (LoadData is not null) { _filtered = _remoteItems; Owner.UpdateDataStatus(_remoteCount, _page, PageSize, VisibleRowKeys()); return; }
         var rowKeys = new HashSet<string>(Items.Count, StringComparer.Ordinal);
         foreach (var item in Items)
-            if (!rowKeys.Add(RowKey(item))) throw new ArgumentException("Row keys must be unique.");
+            if (RowKey(item) is not { } key || !rowKeys.Add(key)) throw new ArgumentException("Row keys must be non-null and unique.");
 
         IEnumerable<TItem> query = Items;
         if (State.Filters.Rules.Count != 0 || State.Filters.Groups.Count != 0)
@@ -463,8 +475,26 @@
     private static int Compare(object? a, object? b) => a is null ? b is null ? 0 : -1 : b is null ? 1 : a.GetType() == b.GetType() && a is IComparable comparable ? comparable.CompareTo(b) : StringComparer.OrdinalIgnoreCase.Compare(a.ToString(), b.ToString());
     private IReadOnlyList<TItem> PageItems()
     {
-        if (_pageItems is null) { _pageItems = LoadData is not null ? _remoteItems : UseVirtualRows ? _filtered : _filtered.Skip(_page * PageSize).Take(PageSize).ToArray(); _pageKeys = LoadData is not null ? _remoteKeyOrder : _pageItems.Select(RowKey).ToArray(); }
-        return _pageItems;
+        if (_pageItems is not null) return _pageItems;
+        if (LoadData is not null)
+        {
+            _pageKeys = _remoteKeyOrder;
+            return _pageItems = _remoteItems;
+        }
+
+        IReadOnlyList<TItem> page = _filtered;
+        if (!UseVirtualRows && _filtered.Count > PageSize)
+        {
+            int start = _page * PageSize;
+            var slice = new TItem[Math.Min(PageSize, _filtered.Count - start)];
+            _filtered.CopyTo(start, slice, 0, slice.Length);
+            page = slice;
+        }
+
+        var keys = new string[page.Count];
+        for (int i = 0; i < keys.Length; i++) keys[i] = RowKey(page[i]);
+        _pageKeys = keys;
+        return _pageItems = page;
     }
     private List<DataTableColumnState> Preferences() => _preferences;
     private List<DataTableColumnState> BuildPreferences()
@@ -529,7 +559,20 @@
     private Task ResizeColumn(DataTableColumnState p, ChangeEventArgs e) => int.TryParse(e.Value?.ToString(), out var width) ? UpdateColumn(p with { Width = Math.Clamp(width, 64, 1200) }) : Task.CompletedTask;
     private Task Pin(DataTableColumnState p, ChangeEventArgs e) => Enum.TryParse<DataTableColumnPin>(e.Value?.ToString(), out var pin) ? UpdateColumn(p with { Pin = pin }) : Task.CompletedTask;
     private Task Move(string key, int delta) { var list = Preferences().ToList(); var i = list.FindIndex(p => p.Key == key); var j = Math.Clamp(i + delta, 0, list.Count - 1); (list[i], list[j]) = (list[j], list[i]); return Change(State with { Columns = list }, false); }
-    private Task MoveBefore(string key) { var list = Preferences().ToList(); var source = list.FirstOrDefault(p => p.Key == _dragColumn); if (source is null || source.Key == key) return Task.CompletedTask; list.Remove(source); list.Insert(list.FindIndex(p => p.Key == key), source); _dragColumn = null; return Change(State with { Columns = list }, false); }
+    private Task MoveBefore(string key)
+    {
+        string? dragged = _dragColumn;
+        _dragColumn = null;
+        if (dragged is null || dragged == key) return Task.CompletedTask;
+        var columns = Preferences();
+        int source = columns.FindIndex(p => p.Key == dragged);
+        int target = columns.FindIndex(p => p.Key == key);
+        if (source < 0 || target < 0 || source + 1 == target) return Task.CompletedTask;
+        var list = new List<DataTableColumnState>(columns);
+        list.RemoveAt(source);
+        list.Insert(source < target ? target - 1 : target, columns[source]);
+        return Change(State with { Columns = list }, false);
+    }
     private Task Sort(string key, bool multi)
     {
         var previous = State.Sorts.FirstOrDefault(s => s.Key == key);

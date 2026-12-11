@@ -50,7 +50,7 @@ function fixture(count = 10000) {
         document: { activeElement: null },
         Node: { ELEMENT_NODE: 1 }
     };
-    runInNewContext(source + '\nthis.api = {updateViewport, updateItems, scrollToIndex, jumpToLatest, destroyAutoScroll};', context);
+    runInNewContext(source + '\nthis.api = {updateViewport, updateItems, setDragging, scrollToIndex, jumpToLatest, destroyAutoScroll};', context);
     const update = (next = keys, follow = true) => { keys = next; context.api.updateViewport(element, receiver, keys, follow, true); };
     async function flush() {
         for (let i = 0; frames.size && i < 30; i++) {
@@ -64,6 +64,7 @@ function fixture(count = 10000) {
         plain() { context.api.updateViewport(element, receiver, null, true, false); },
         get olderCalls() { return olderCalls; }, get afterCalls() { return afterCalls; },
         generic(next = keys, after = false) { keys = next; context.api.updateItems(element, receiver, keys, false, true, after, false); },
+        drag() { context.api.setDragging(element, true); },
         focusFirst() { rows[0].focus(); },
         reveal(index) { context.api.scrollToIndex(element, index, '[data-virtual-key]'); },
         get focusedKey() { return context.document.activeElement?.dataset.consoleKey; }, get disposed() { return disposed; },
@@ -71,6 +72,23 @@ function fixture(count = 10000) {
         expand() { rows[0].getBoundingClientRect = () => ({ height: 240 }); resize(); },
         latest() { context.api.jumpToLatest(element); }, destroy() { context.api.destroyAutoScroll(element); }, listeners };
 }
+
+test('reordering the first key resends an otherwise identical window', async () => {
+    const f = fixture(); f.generic(); await f.flush();
+    const previous = f.args;
+    f.generic([...f.keys]); await f.flush();
+    assert.equal(f.args, previous);
+    f.generic([...f.keys].reverse()); await f.flush();
+    assert.notEqual(f.args, previous);
+    assert.deepEqual(f.args, previous);
+});
+
+test('a drag range stays within the height index when the list shrinks', async () => {
+    const f = fixture(); f.generic(); await f.flush();
+    f.drag(); f.generic(['0', '1']); await f.flush();
+    assert.equal(f.args[1], 2);
+    assert.equal(f.args[3], 0);
+});
 
 test('large consoles render a bounded window and follow appended output', async () => {
     const f = fixture(); f.update(); await f.flush();

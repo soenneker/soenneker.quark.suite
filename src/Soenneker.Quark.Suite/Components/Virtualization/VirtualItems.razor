@@ -43,7 +43,7 @@ else
 @code {
     [Parameter] public IReadOnlyList<string> DisabledKeys { get; set; } = [];
     private HashSet<string> _disabledKeys = [];
-    private IReadOnlyList<string>? _validatedKeys;
+    private string[]? _validatedKeys;
     private bool _viewportDirty = true;
     private (bool Follow, bool Before, bool After, bool Parent) _viewportOptions;
     private ElementReference _initializedElement;
@@ -95,21 +95,20 @@ else
 
     [JSInvokable]
     public Task SetVirtualWindow(int start, int count, double top, double bottom, bool paused, int pinned, double before, double after)
-    {
-        _pinned = pinned; _pinBefore = before; _pinAfter = after;
-        return SetWindow(start, count, top, bottom, paused);
-    }
-
-    [JSInvokable]
-    public Task SetWindow(int start, int count, double top, double bottom, bool paused) => InvokeAsync(async () =>
+        => InvokeAsync(async () =>
     {
         if (_disposed) return;
+        _pinned = pinned; _pinBefore = before; _pinAfter = after;
         _start = start; _count = count; _top = top; _bottom = bottom;
         bool changed = _paused != paused;
         _paused = paused;
         StateHasChanged();
         if (changed) await AtEndChanged.InvokeAsync(!paused);
     });
+    [JSInvokable]
+    public Task SetWindow(int start, int count, double top, double bottom, bool paused)
+        => SetVirtualWindow(start, count, top, bottom, paused, -1, 0, 0);
+
     [JSInvokable]
     public async Task RequestOlder()
     {
@@ -131,17 +130,23 @@ else
         if (_validatedKeys is null || !_validatedKeys.SequenceEqual(ItemKeys))
         {
             _viewportDirty = true;
-            var keyIndexes = new Dictionary<string, int>(ItemKeys.Count, StringComparer.Ordinal);
-            for (int i = 0; i < ItemKeys.Count; i++)
-                if (ItemKeys[i] is null || !keyIndexes.TryAdd(ItemKeys[i], i)) throw new ArgumentException("Virtual item keys must be non-null and unique.", nameof(ItemKeys));
-            if (_validatedKeys is not null)
+            string? firstKey = _validatedKeys is not null && (uint)_start < (uint)_validatedKeys.Length ? _validatedKeys[_start] : null;
+            string? pinnedKey = _validatedKeys is not null && (uint)_pinned < (uint)_validatedKeys.Length ? _validatedKeys[_pinned] : null;
+            var snapshot = new string[ItemKeys.Count];
+            var seen = new HashSet<string>(snapshot.Length, StringComparer.Ordinal);
+            int nextStart = _start, nextPin = -1;
+            for (int i = 0; i < snapshot.Length; i++)
             {
-                string? firstKey = _start < _validatedKeys.Count ? _validatedKeys[_start] : null;
-                string? pinnedKey = _pinned >= 0 && _pinned < _validatedKeys.Count ? _validatedKeys[_pinned] : null;
-                if (firstKey is not null && keyIndexes.TryGetValue(firstKey, out var nextStart)) _start = nextStart;
-                if (pinnedKey is not null) _pinned = keyIndexes.GetValueOrDefault(pinnedKey, -1);
+                string key = ItemKeys[i];
+                if (key is null || !seen.Add(key))
+                    throw new ArgumentException("Virtual item keys must be non-null and unique.", nameof(ItemKeys));
+                snapshot[i] = key;
+                if (key == firstKey) nextStart = i;
+                if (key == pinnedKey) nextPin = i;
             }
-            _validatedKeys = ItemKeys.ToArray();
+            _start = nextStart;
+            _pinned = nextPin;
+            _validatedKeys = snapshot;
         }
         if (!_disabledKeys.SetEquals(DisabledKeys))
         {
@@ -194,8 +199,9 @@ else
     protected override void ComputeRenderKeyCore(ref HashCode hc)
     {
         base.ComputeRenderKeyCore(ref hc);
-        hc.Add(_pinned); hc.Add(_pinBefore); hc.Add(_pinAfter); hc.Add(DisabledKeys); hc.Add(Enabled); hc.Add(ItemKeys); hc.Add(ItemTemplate); hc.Add(_start); hc.Add(_count); hc.Add(_top); hc.Add(_bottom);
+        hc.Add(_pinned); hc.Add(_pinBefore); hc.Add(_pinAfter); hc.Add(_disabledKeys); hc.Add(_validatedKeys); hc.Add(Enabled); hc.Add(ItemKeys); hc.Add(ItemTemplate); hc.Add(_start); hc.Add(_count); hc.Add(_top); hc.Add(_bottom);
         hc.Add(FollowEnd); hc.Add(HasBefore); hc.Add(HasAfter); hc.Add(_paused); hc.Add(ParentScroll); hc.Add(TableBody);
+        hc.Add(Sortable); hc.Add(ListId); hc.Add(VirtualColumnCount);
     }
     public override async ValueTask DisposeAsync()
     {

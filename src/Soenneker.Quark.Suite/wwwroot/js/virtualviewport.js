@@ -63,8 +63,9 @@ function refresh(element, state) {
     for (const row of element.querySelectorAll(state.rowSelector)) {
         if (row.parentElement && row.parentElement !== element) continue;
         currentRows.add(row);
-        if (state.scrollRequest && row.getAttribute(state.keyAttribute) === state.scrollRequest.key) requestedRow = row;
-        measure(state, row.getAttribute(state.keyAttribute), Math.max(1, row.getBoundingClientRect().height));
+        const key = row.getAttribute(state.keyAttribute);
+        if (state.scrollRequest && key === state.scrollRequest.key) requestedRow = row;
+        measure(state, key, Math.max(1, row.getBoundingClientRect().height));
         if (!state.rows.has(row)) state.resize.observe(row);
     }
     for (const row of state.rows) if (!currentRows.has(row)) state.resize.unobserve(row);
@@ -102,8 +103,13 @@ function refresh(element, state) {
         const focused = element.contains(globalThis.document?.activeElement) ? globalThis.document.activeElement.closest(state.rowSelector) : null;
         const focusIndex = focused ? (state.indexes.get(focused.getAttribute(state.keyAttribute)) ?? -1) : -1;
         const pinned = !state.scrollRequest && focusIndex >= 0 && (focusIndex < start || focusIndex >= end) ? focusIndex : -1;
-        if (state.dragging && state.range) { start = Math.min(start, state.range[0]); end = Math.max(end, state.range[1]); }
-        state.range = [start, end];
+        if (state.dragging && state.range) {
+            start = Math.min(start, state.range[0]);
+            end = Math.min(state.keys.length, Math.max(end, state.range[1]));
+        }
+        state.range ??= [0, 0];
+        state.range[0] = start;
+        state.range[1] = end;
         const args = [start, end - start, prefix(state, start), total - prefix(state, end), !state.follow];
         if (state.pinFocus) {
             const before = pinned < 0 ? 0 : pinned < start ? prefix(state, pinned) : prefix(state, pinned) - prefix(state, end);
@@ -184,6 +190,10 @@ export function updateViewport(element, receiver, keys, autoScroll, hasOlderItem
     const keysChanged = state.indexes.size !== count || keys?.some((key, i) => state.indexes.get(key) !== i);
     state.keys = keys;
     if (keysChanged) {
+        // VirtualItems follows its previous first key during a reorder. Resend the
+        // measured window if that key moved, even when the pixel offsets did not.
+        if (options.pinFocus && state.signature && state.indexes.get(keys?.[state.signature[0]]) !== state.signature[0])
+            state.signature = null;
         rebuildHeights(state);
         for (const key of state.heights.keys()) if (!state.indexes.has(key)) state.heights.delete(key);
     }
