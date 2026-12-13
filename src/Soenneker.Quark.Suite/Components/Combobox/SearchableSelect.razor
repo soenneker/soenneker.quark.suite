@@ -98,7 +98,17 @@
     private object? _encodedLoader;
     private IReadOnlyList<SelectOption>? _encodedOptions;
     private IReadOnlyList<SelectOption> EncodedOptions => _encodedOptions ??= Options.Select(o => new SelectOption(EncodeValue(o.Value), o.Label, o.Disabled)).ToArray();
-    private string? EncodedValue => Value is null ? null : EncodeValue(Value);
+    private string? _lastValue;
+    private string? _encodedValue;
+    private string? EncodedValue
+    {
+        get
+        {
+            if (_lastValue == Value) return _encodedValue;
+            _lastValue = Value;
+            return _encodedValue = Value is null ? null : EncodeValue(Value);
+        }
+    }
     private string[] EncodedValues
     {
         get
@@ -106,7 +116,7 @@
             if (!_valueSnapshot.SequenceEqual(Values))
             {
                 _valueSnapshot = Values.ToArray();
-                _encodedValues = Values.Select(EncodeValue).ToArray();
+                _encodedValues = Array.ConvertAll(_valueSnapshot, EncodeValue);
             }
             return _encodedValues;
         }
@@ -197,9 +207,26 @@
         var version = ++_resolveVersion;
         _resolveError = false;
         if (Resolve is null || IsDisposed) return;
-        var selected = Multiple ? Values : Value is null ? [] : new[] { Value };
-        var missing = selected.Where(v => !_labels.ContainsKey(v) && FindChoice(v) is null).Distinct().ToArray();
-        if (missing.Length == 0) return;
+        IReadOnlyList<string> missing;
+        if (!Multiple)
+        {
+            if (Value is null || _labels.ContainsKey(Value) || FindChoice(Value) is not null) return;
+            missing = new[] { Value };
+        }
+        else
+        {
+            HashSet<string>? seen = null;
+            List<string>? unresolved = null;
+            for (int i = 0; i < Values.Count; i++)
+            {
+                string value = Values[i];
+                if (_labels.ContainsKey(value) || FindChoice(value) is not null) continue;
+                if ((seen ??= new(StringComparer.Ordinal)).Add(value))
+                    (unresolved ??= []).Add(value);
+            }
+            if (unresolved is null) return;
+            missing = unresolved;
+        }
         using var cancellation = new CancellationTokenSource();
         _resolveCancellation = cancellation;
         try
@@ -268,12 +295,24 @@
         finally { if (version == _version) _loading = false; if (ReferenceEquals(_searchCancellation, cancellation)) _searchCancellation = null; }
     }
 
+    private SelectOption? FindSelectableChoice(string value)
+    {
+        for (int i = 0; i < Choices.Count; i++)
+        {
+            var choice = Choices[i];
+            if (choice.Value == value && !choice.Disabled &&
+                (string.IsNullOrWhiteSpace(_search) || OptionNavigation.Matches(choice.Label, choice.Value, _search)))
+                return choice;
+        }
+        return null;
+    }
+
     private async Task HandleValueChanged(string? encoded)
     {
         if (Disabled || encoded is null || !encoded.StartsWith("option:", StringComparison.Ordinal)) return;
         var value = encoded[7..];
-        var option = Options.FirstOrDefault(o => o.Value == value && !o.Disabled);
-        if (option is null) return;
+        var option = LoadOptions is null ? FindSelectableChoice(value) : _items.GetValueOrDefault(value);
+        if (option is null || option.Disabled) return;
         _labels[option.Value] = option;
         _selectionChanged = true;
         if (Value == option.Value) return;

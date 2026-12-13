@@ -7,13 +7,23 @@ internal static class ThemeSelector
 {
     internal static string Resolve(string parent, string relative, bool descendant = false)
     {
+        if (!parent.Contains(',') && !relative.Contains(','))
+        {
+            string scope = parent.Trim();
+            string child = relative.Trim();
+            return scope.Length == 0 || child.Length == 0 ? string.Empty : Combine(scope, child, descendant);
+        }
+
         var result = new List<string>();
         foreach (var child in Split(relative))
         foreach (var scope in Split(parent))
-            result.Add(child.Contains('&') ? child.Replace("&", scope, StringComparison.Ordinal)
-                : !descendant && child[0] is ':' or '.' or '[' or '#' ? scope + child : scope + " " + child);
+            result.Add(Combine(scope, child, descendant));
         return string.Join(", ", result);
     }
+
+    private static string Combine(string scope, string child, bool descendant) =>
+        child.Contains('&') ? child.Replace("&", scope, StringComparison.Ordinal)
+        : !descendant && child[0] is ':' or '.' or '[' or '#' ? scope + child : scope + " " + child;
 
     private static IEnumerable<string> Split(string selectors)
     {

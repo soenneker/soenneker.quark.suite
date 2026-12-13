@@ -83,7 +83,7 @@
                     @if (BookingMode && day.Month != CalendarMonth.Month) { <span></span> continue; }
                     <button type="button" disabled="@(BookingMode && (day < today || !AvailableStarts(day, bookingIndex).Any()))" class="@CalendarDayClass(day, today) disabled:bg-transparent disabled:text-muted-foreground" aria-label="@day.ToString("D", Text.Culture)" aria-pressed="@(day == Date ? "true" : "false")" aria-current="@(day == today ? "date" : null)" @onclick="() => SelectDate(day)">
                         @day.Day
-                        @if (!BookingMode && DayEvents(day).Any()) { <span class="absolute bottom-1 size-1 rounded-full bg-current" aria-hidden="true"></span> }
+                        @if (!BookingMode && DayEvents(day).Length != 0) { <span class="absolute bottom-1 size-1 rounded-full bg-current" aria-hidden="true"></span> }
                     </button>
                 }
             </div>
@@ -148,9 +148,11 @@
             }
             @if (View == SchedulerView.Month)
             {
+                var firstDay = SchedulerDates.WeekStart(new(Date.Year, Date.Month, 1), Text.Culture.DateTimeFormat.FirstDayOfWeek);
                 <div class="grid grid-cols-7 overflow-auto rounded-lg border">
-                    @foreach (var day in MonthDays())
+                    @for (int offset = 0; offset < 42; offset++)
                     {
+                        var day = firstDay.AddDays(offset);
                         <div class="min-h-28 min-w-24 border-b border-e p-2" @ondragover:preventDefault @ondrop="() => Drop(day, null, null)">
                             <button type="button" class="font-medium" disabled="@(ReadOnly && !SlotSelected.HasDelegate)" aria-label="@(Text["NewEvent"] + " " + day.ToString("D", Text.Culture))" @onclick="() => New(day, 9 * 60, null)">@day.ToString("ddd d", Text.Culture)</button>
                             @foreach (var appointment in DayEvents(day))
@@ -193,6 +195,11 @@
 
             else
             {
+                int dayCount = View == SchedulerView.Day ? 1 : 7;
+                var firstDay = dayCount == 1 ? Date : WeekStart;
+                int laneStart = _resourcePage * ResourcePageSize;
+                int laneCount = Math.Min(ResourcePageSize, Resources.Count + 1 - laneStart);
+                var unassigned = Resources.Count > 0 && laneStart + laneCount > Resources.Count ? new SchedulerResource("", Text["NoResource"]) : null;
                 var slotTimes = new string[48];
                 for (int index = 0; index < slotTimes.Length; index++)
                     slotTimes[index] = TimeOnly.MinValue.AddMinutes(index * 30).ToString("t", Text.Culture);
@@ -206,11 +213,13 @@
                 }
                 <div class="max-h-[36rem] overflow-auto rounded-lg border">
                     <div class="flex" style="min-width:max-content">
-                        @foreach (var day in VisibleDays())
+                        @for (int offset = 0; offset < dayCount; offset++)
                         {
+                            var day = firstDay.AddDays(offset);
                             var newEventLabel = Text["NewEvent"] + " " + day.ToString("d", Text.Culture) + " ";
-                            @foreach (var resource in Lanes())
+                            @for (int lane = laneStart; lane < laneStart + laneCount; lane++)
                             {
+                                var resource = lane < Resources.Count ? Resources[lane] : unassigned;
                                 var appointments = LaneEvents(day, resource);
                                 <div class="relative border-e" style="width:180px;flex:1 0 180px">
                                     <div class="sticky top-0 z-10 border-b bg-background px-3 py-3 text-xs font-semibold">@day.ToString("ddd d", Text.Culture) @resource?.Label</div>
@@ -411,8 +420,6 @@
     private DateTime? _end;
     private SchedulerEvent? _drag, _originalEvent;
     private DateOnly WeekStart => SchedulerDates.WeekStart(Date, Text.Culture.DateTimeFormat.FirstDayOfWeek);
-    private IEnumerable<DateOnly> VisibleDays() => View == SchedulerView.Day ? [Date] : Enumerable.Range(0, 7).Select(WeekStart.AddDays);
-    private IEnumerable<DateOnly> MonthDays() { var first = SchedulerDates.WeekStart(new(Date.Year, Date.Month, 1), Text.Culture.DateTimeFormat.FirstDayOfWeek); return Enumerable.Range(0, 42).Select(first.AddDays); }
     [Parameter] public int MaximumVisibleResources { get; set; } = 8;
     private int _resourcePage;
     private int ResourcePageSize => Math.Max(1, MaximumVisibleResources);
@@ -436,16 +443,19 @@
         }
         _resourcePage = Math.Clamp(_resourcePage, 0, Resources.Count / ResourcePageSize);
     }
-    private IEnumerable<SchedulerResource?> Lanes() => Resources.Count == 0 ? new SchedulerResource?[] { null } :
-        Resources.Cast<SchedulerResource?>().Append(new("", Text["NoResource"])).Skip(_resourcePage * ResourcePageSize).Take(ResourcePageSize);
     private IReadOnlyList<SchedulerEventPlacement> LaneEvents(DateOnly day, SchedulerResource? resource)
     {
         EnsureEventCache();
         var key = (day, resource?.Id ?? "");
         if (_laneEvents.TryGetValue(key, out var cached)) return cached;
+        var dayEvents = DayEvents(day);
+        if (dayEvents.Length == 0) return [];
+        if (Resources.Count == 0)
+            return _laneEvents[key] = SchedulerLayout.Arrange(dayEvents, day, TimeZone);
+
         _preparedLaneDays ??= [];
         if (!_preparedLaneDays.Add(day)) return _laneEvents[key] = [];
-        var groups = DayEvents(day).GroupBy(e => Resources.Count == 0 || e.ResourceId is null || !_resourcesById.ContainsKey(e.ResourceId) ? "" : e.ResourceId);
+        var groups = dayEvents.GroupBy(e => e.ResourceId is null || !_resourcesById.ContainsKey(e.ResourceId) ? "" : e.ResourceId);
         foreach (var group in groups) _laneEvents[(day, group.Key)] = SchedulerLayout.Arrange(group, day, TimeZone);
         return _laneEvents.TryGetValue(key, out cached) ? cached : _laneEvents[key] = [];
     }
@@ -499,7 +509,7 @@
         int index = Array.BinarySearch(bounds, start);
         return index >= 0 ? index : Math.Max(0, ~index - 1);
     }
-    private IEnumerable<SchedulerEvent> DayEvents(DateOnly day)
+    private SchedulerEvent[] DayEvents(DateOnly day)
     {
         EnsureEventCache();
         if (Events.Count == 0) return Array.Empty<SchedulerEvent>();
@@ -511,8 +521,8 @@
     private string TimeLabel(SchedulerEvent e) => TimeZoneInfo.ConvertTime(e.Start, TimeZone).ToString("t", Text.Culture);
     private const int SlotHeight = 24;
     private static readonly string DayLaneStyle = $"height:{48 * SlotHeight}px";
-    private static readonly string[] SlotStyles = Enumerable.Range(0, 48).Select(static index => FormattableString.Invariant($"top:{index * SlotHeight}px;height:{SlotHeight}px;")).ToArray();
-    private static string EventStyle(SchedulerEventPlacement p) => FormattableString.Invariant($"top:{p.StartMinute * SlotHeight / 30d}px;height:{Math.Max(SlotHeight, (p.EndMinute - p.StartMinute) * SlotHeight / 30d)}px;inset-inline-start:calc(42px + (100% - 46px) * {p.Column} / {p.ColumnCount});width:calc((100% - 46px) / {p.ColumnCount} - 2px);");
+    private static readonly string[] SlotStyles = Enumerable.Range(0, 48).Select(static index => string.Create(CultureInfo.InvariantCulture, $"top:{index * SlotHeight}px;height:{SlotHeight}px;")).ToArray();
+    private static string EventStyle(SchedulerEventPlacement p) => string.Create(CultureInfo.InvariantCulture, $"top:{p.StartMinute * SlotHeight / 30d}px;height:{Math.Max(SlotHeight, (p.EndMinute - p.StartMinute) * SlotHeight / 30d)}px;inset-inline-start:calc(42px + (100% - 46px) * {p.Column} / {p.ColumnCount});width:calc((100% - 46px) / {p.ColumnCount} - 2px);");
     private async Task Navigate(int direction) { _calendarMonth = null; Date = View is SchedulerView.Month or SchedulerView.Agenda ? Date.AddMonths(direction) : Date.AddDays(direction * (View == SchedulerView.Week ? 7 : 1)); await DateChanged.InvokeAsync(Date); }
     private async Task Today() { _calendarMonth = null; Date = SchedulerDates.LocalDate(DateTimeOffset.UtcNow, TimeZone); await DateChanged.InvokeAsync(Date); }
     private async Task ChangeView(ChangeEventArgs e) { if (Enum.TryParse<SchedulerView>(e.Value?.ToString(), out var view)) { View = view; await ViewChanged.InvokeAsync(view); } }

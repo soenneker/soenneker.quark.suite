@@ -14,17 +14,25 @@
             <div class="json-children">
                 @if (Value.ValueKind == JsonValueKind.Object)
                 {
-                    var index = _page * PageSize;
-                    @foreach (var property in Value.EnumerateObject().Skip(index).Take(PageSize))
+                    int start = _page * PageSize;
+                    int index = 0;
+                    @foreach (var property in Value.EnumerateObject())
                     {
-                        <ConsoleJsonNode @key="index" Value="property.Value" Name="@property.Name" Comma="@(++index < _count)" />
+                        if (index++ < start) continue;
+                        <ConsoleJsonNode @key="(index - 1)" Value="property.Value" Name="@property.Name" Comma="@(index < _count)" />
+                        if (index == start + PageSize) break;
                     }
                 }
                 else
                 {
-                    @for (int index = _page * PageSize; index < Math.Min(_count, (_page + 1) * PageSize); index++)
+                    // Indexing nested JSON arrays repeatedly can rescan their earlier elements.
+                    int start = _page * PageSize;
+                    int index = 0;
+                    @foreach (var item in Value.EnumerateArray())
                     {
-                        <ConsoleJsonNode @key="index" Value="Value[index]" Comma="@(index + 1 < _count)" />
+                        if (index++ < start) continue;
+                        <ConsoleJsonNode @key="(index - 1)" Value="item" Comma="@(index < _count)" />
+                        if (index == start + PageSize) break;
                     }
                 }
                 @if (_count > PageSize)
@@ -64,7 +72,7 @@ else
     {
         if (_previous.Equals(Value)) return;
         _previous = Value; _page = 0; _expanded = false;
-        _count = Value.ValueKind == JsonValueKind.Array ? Value.GetArrayLength() : Value.ValueKind == JsonValueKind.Object ? Value.EnumerateObject().Count() : 0;
+        _count = Value.ValueKind == JsonValueKind.Array ? Value.GetArrayLength() : Value.ValueKind == JsonValueKind.Object ? Value.GetPropertyCount() : 0;
     }
     private void Toggle() => _expanded = !_expanded;
     private static string Quote(string value) => "\"" + JsonEncodedText.Encode(value).ToString() + "\"";

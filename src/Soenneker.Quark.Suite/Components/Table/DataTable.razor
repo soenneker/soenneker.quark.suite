@@ -711,13 +711,32 @@ else
 
     public List<DataTableOrderRequest> GetCurrentOrders()
     {
-        if (Data is not null) return State.Sorts.Where(s => Data.ColumnIndex(s.Key) >= 0).Select(s => new DataTableOrderRequest { Column = Data.ColumnIndex(s.Key), Dir = s.Descending ? "desc" : "asc" }).ToList();
+        if (Data is not null)
+        {
+            var orders = new List<DataTableOrderRequest>(State.Sorts.Count);
+            for (int i = 0; i < State.Sorts.Count; i++)
+            {
+                var sort = State.Sorts[i];
+                int column = Data.ColumnIndex(sort.Key);
+                if (column >= 0)
+                    orders.Add(new DataTableOrderRequest { Column = column, Dir = sort.Descending ? "desc" : "asc" });
+            }
+            return orders;
+        }
         return _currentOrders.Count == 0 ? [] : [.._currentOrders];
     }
 
     public async ValueTask SetOrders(List<DataTableOrderRequest> orders)
     {
-        if (DataView is not null && Data is not null) { await DataView.SetState(State with { Sorts = orders.Where(o => Data.ColumnKey(o.Column) is not null).Select(o => new DataTableSort(Data.ColumnKey(o.Column)!, o.Dir == "desc")).ToArray() }); return; }
+        if (DataView is not null && Data is not null)
+        {
+            var sorts = new List<DataTableSort>(orders.Count);
+            foreach (var order in orders)
+                if (Data.ColumnKey(order.Column) is { } key)
+                    sorts.Add(new DataTableSort(key, order.Dir == "desc"));
+            await DataView.SetState(State with { Sorts = sorts });
+            return;
+        }
         _currentOrders.Clear();
 
         if (orders != null)

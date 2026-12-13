@@ -107,7 +107,7 @@
                 @foreach (var preference in VisibleColumns())
                 {
                     var column = _columnMap[preference.Key];
-                    var sort = State.Sorts.FirstOrDefault(x => x.Key == column.Key);
+                    var sort = FindSort(column.Key);
                     <th @key="column.Key" scope="col" class="relative bg-background p-2 text-start" style="@ColumnStyle(preference)" aria-sort="@(sort is null ? "none" : sort.Descending ? "descending" : "ascending")">
                         @if (column.Sortable) { <button type="button" @onclick="e => Sort(column.Key, e.ShiftKey)">@column.Title @(sort is null ? "" : sort.Descending ? "↓" : "↑")</button> }
                         else { @column.Title }
@@ -230,10 +230,10 @@
     [Parameter] public Func<DataTableRequest, CancellationToken, ValueTask<DataTableResult<TItem>>>? LoadData { get; set; }
     [Parameter] public int SearchDebounceMilliseconds { get; set; } = 250;
     private CancellationTokenSource? _searchCancellation;
-    private Dictionary<string, DataTableColumn<TItem>> _columnMap = null!;
+    private readonly Dictionary<string, DataTableColumn<TItem>> _columnMap = new();
     private IReadOnlyList<FilterField> _fields = [];
-    private Dictionary<string, string> _columnStyles = null!;
-    private List<DataTableColumnState> _preferences = null!, _visibleColumns = null!;
+    private readonly Dictionary<string, string> _columnStyles = new();
+    private readonly List<DataTableColumnState> _preferences = [], _visibleColumns = [];
     private IReadOnlyList<TItem>? _pageItems;
     private QuarkViewState? _loadedState;
     private Func<DataTableRequest, CancellationToken, ValueTask<DataTableResult<TItem>>>? _loadedProvider;
@@ -325,7 +325,8 @@
     {
         if (prepareData)
         {
-            _columnMap = new(Columns.Count, StringComparer.Ordinal);
+            _columnMap.Clear();
+            _columnMap.EnsureCapacity(Columns.Count);
             var fields = new FilterField[Columns.Count];
             for (int i = 0; i < fields.Length; i++)
             {
@@ -336,9 +337,10 @@
             }
             _fields = fields;
         }
-        _preferences = BuildPreferences();
+        BuildPreferences();
         // Preserve user order within each pin group without allocating a sort buffer.
-        _visibleColumns = new(_preferences.Count);
+        _visibleColumns.Clear();
+        _visibleColumns.EnsureCapacity(_preferences.Count);
         foreach (var column in _preferences)
             if (column.Visible && column.Pin == DataTableColumnPin.Start) _visibleColumns.Add(column);
         foreach (var column in _preferences)
@@ -350,7 +352,8 @@
             _visibleColumns.Add(column);
             endOffset = checked(endOffset + column.Width);
         }
-        _columnStyles = new(_visibleColumns.Count, StringComparer.Ordinal);
+        _columnStyles.Clear();
+        _columnStyles.EnsureCapacity(_visibleColumns.Count);
         foreach (var column in _visibleColumns)
         {
             if (column.Pin == DataTableColumnPin.End) endOffset -= column.Width;
@@ -395,7 +398,7 @@
         }
         _filtered = (ordered ?? query).ToList();
         _depth.Clear();
-        if (ParentKey is not null) _filtered = Flatten(_filtered);
+        if (ParentKey is not null) _filtered = Flatten(_filtered, rowKeys);
         _page = Math.Clamp(_page, 0, PageCount - 1); Owner.UpdateDataStatus(_filtered.Count, _page, PageSize, VisibleRowKeys());
     }
     [Parameter] public Func<TItem, string?>? ParentKey { get; set; }
@@ -403,11 +406,16 @@
     private readonly HashSet<string> _branches = [];
     private readonly Dictionary<string, ElementReference> _rowButtons = [];
 
-    private List<TItem> Flatten(List<TItem> rows)
+    private List<TItem> Flatten(List<TItem> rows, HashSet<string> keys)
     {
-        var keys = rows.Select(RowKey).ToHashSet();
+        // Sorting preserves membership. Only filtering can remove validated keys.
+        if (rows.Count != keys.Count)
+        {
+            keys.Clear();
+            foreach (var row in rows) keys.Add(RowKey(row));
+        }
         var children = rows.ToLookup(ParentKey!);
-        var expanded = State.ExpandedRowKeys.ToHashSet();
+        var expanded = State.ExpandedRowKeys.Count == 0 ? null : State.ExpandedRowKeys.ToHashSet();
         var visible = new List<TItem>();
         _branches.Clear();
         foreach (string key in _rowButtons.Keys)
@@ -423,8 +431,17 @@
             visible.Add(entry.Item);
             if (!children.Contains(key)) continue;
             _branches.Add(key);
-            if (expanded.Contains(key))
-                foreach (var child in children[key].Reverse()) pending.Push((child, entry.Depth + 1));
+            if (expanded?.Contains(key) == true)
+            {
+                var group = children[key];
+                if (group is IList<TItem> list)
+                {
+                    for (int i = list.Count - 1; i >= 0; i--)
+                        pending.Push((list[i], entry.Depth + 1));
+                }
+                else
+                    foreach (var child in group.Reverse()) pending.Push((child, entry.Depth + 1));
+            }
         }
         return visible;
     }
@@ -497,17 +514,25 @@
         return _pageItems = page;
     }
     private List<DataTableColumnState> Preferences() => _preferences;
-    private List<DataTableColumnState> BuildPreferences()
+    private void BuildPreferences()
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var preferences = new List<DataTableColumnState>(Columns.Count);
-        foreach (var preference in State.Columns)
-            if (_columnMap.ContainsKey(preference.Key) && seen.Add(preference.Key))
-                preferences.Add(preference.Width is >= 64 and <= 1200 ? preference : preference with { Width = Math.Clamp(preference.Width, 64, 1200) });
-        foreach (var column in Columns)
-            if (seen.Add(column.Key))
-                preferences.Add(new DataTableColumnState(column.Key, Width: Math.Clamp(column.Width, 64, 1200)));
-        return preferences;
+        _preferences.Clear();
+        _preferences.EnsureCapacity(Columns.Count);
+        HashSet<string>? seen = null;
+        if (State.Columns.Count > 0)
+        {
+            seen = new(Columns.Count, StringComparer.Ordinal);
+            foreach (var preference in State.Columns)
+                if (_columnMap.ContainsKey(preference.Key) && seen.Add(preference.Key))
+                    _preferences.Add(preference.Width is >= 64 and <= 1200 ? preference : preference with { Width = Math.Clamp(preference.Width, 64, 1200) });
+        }
+        // Prepare already validated that column keys are unique.
+        for (int i = 0; i < Columns.Count; i++)
+        {
+            var column = Columns[i];
+            if (seen is null || !seen.Contains(column.Key))
+                _preferences.Add(new DataTableColumnState(column.Key, Width: Math.Clamp(column.Width, 64, 1200)));
+        }
     }
     private List<DataTableColumnState> VisibleColumns() => _visibleColumns;
     private string GridStyle => $"table-layout:fixed;width:{VisibleColumns().Sum(c => c.Width) + (SelectionEnabled ? 40 : 0) + (DetailTemplate is not null ? 40 : 0)}px";
@@ -573,9 +598,17 @@
         list.Insert(source < target ? target - 1 : target, columns[source]);
         return Change(State with { Columns = list }, false);
     }
+    private DataTableSort? FindSort(string key)
+    {
+        var sorts = State.Sorts;
+        for (int i = 0; i < sorts.Count; i++)
+            if (sorts[i].Key == key) return sorts[i];
+        return null;
+    }
+
     private Task Sort(string key, bool multi)
     {
-        var previous = State.Sorts.FirstOrDefault(s => s.Key == key);
+        var previous = FindSort(key);
         var sorts = multi ? State.Sorts.ToList() : [];
         var index = sorts.FindIndex(s => s.Key == key);
         if (previous?.Descending == true) { if (index >= 0) sorts.RemoveAt(index); }

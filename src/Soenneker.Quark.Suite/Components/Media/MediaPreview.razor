@@ -39,7 +39,10 @@
 
     protected override void OnParametersSet()
     {
-        string? mediaType = ContentType?.Split(';', 2)[0].Trim().ToLowerInvariant();
+        int separator = ContentType?.IndexOf(';') ?? -1;
+        var type = separator < 0 ? ContentType.AsSpan() : ContentType.AsSpan(0, separator);
+        string? mediaType = type.Trim().Equals(_blobType, StringComparison.OrdinalIgnoreCase)
+            ? _blobType : (separator < 0 ? ContentType : ContentType![..separator])?.Trim().ToLowerInvariant();
         string blobType = mediaType switch
         {
             "image/jpeg" or "image/png" or "image/gif" or "image/webp" or "image/bmp" or "image/avif"

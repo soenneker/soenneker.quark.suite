@@ -12,7 +12,7 @@ internal static class ConsoleJsonFormatter
     {
         StringBuilder? result = null;
         var copied = 0;
-        List<string> payloads = [];
+        List<string>? payloads = null;
         ArrayBufferWriter<byte>? output = null;
         Utf8JsonWriter? writer = null;
         (int End, int Next)[]? boundaries = null;
@@ -53,7 +53,7 @@ internal static class ConsoleJsonFormatter
                         result ??= new StringBuilder(text.Length);
                         result.Append(text, copied, start - copied);
                         result.Append(value.ValueKind == JsonValueKind.Object ? "{ \u2026 }" : "[ \u2026 ]");
-                        payloads.Add(Encoding.UTF8.GetString(output.WrittenSpan));
+                        (payloads ??= []).Add(Encoding.UTF8.GetString(output.WrittenSpan));
                         copied = end + 1;
                     }
                 }
@@ -71,7 +71,7 @@ internal static class ConsoleJsonFormatter
                 ArrayPool<(int End, int Next)>.Shared.Return(boundaries);
         }
 
-        return new ConsoleJsonContent(result is null ? text : result.Append(text, copied, text.Length - copied).ToString(), payloads);
+        return new ConsoleJsonContent(result is null ? text : result.Append(text, copied, text.Length - copied).ToString(), payloads is null ? Array.Empty<string>() : payloads);
     }
 
     private static JsonDocument? ParseContainer(string text)

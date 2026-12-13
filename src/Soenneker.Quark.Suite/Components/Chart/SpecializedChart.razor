@@ -9,16 +9,16 @@
     var indices = usesSeries ? Enumerable.Range(0, Series.Count).Where(i => !IsSeriesHidden(i)).ToArray() : [];
     IReadOnlyList<(int Row, int Col, double Value)> cells = [];
     int columns = 0;
+    double minimum = double.PositiveInfinity, maximum = double.NegativeInfinity;
     if (usesSeries && !pointChart)
-        cells = CollectCells(indices, out columns);
+        cells = CollectCells(indices, out columns, out minimum, out maximum);
     var points = pointChart ? VisiblePoints(indices).ToArray() : [];
     var candles = Type != ChartType.Candlestick ? [] : Candles.Where(c => double.IsFinite(c.Low) && double.IsFinite(c.High) && c.Low <= Math.Min(c.Open, c.Close) && c.High >= Math.Max(c.Open, c.Close)).ToArray();
     var boxes = Type != ChartType.BoxPlot ? [] : Boxes.Where(b => double.IsFinite(b.Minimum) && double.IsFinite(b.Maximum) && b.Minimum <= b.FirstQuartile && b.FirstQuartile <= b.Median && b.Median <= b.ThirdQuartile && b.ThirdQuartile <= b.Maximum).ToArray();
     var totals = Type == ChartType.Waterfall ? WaterfallTotals(cells) : [];
     bool hasData = pointChart ? points.Length > 0 :
         Type == ChartType.Candlestick ? candles.Length > 0 : Type == ChartType.BoxPlot ? boxes.Length > 0 :
-        Type == ChartType.Treemap || Type == ChartType.Funnel ? cells.Any(c => c.Value > 0) :
-        Type == ChartType.Radar ? columns >= 3 && cells.Count > 0 : cells.Count > 0;
+        Type == ChartType.Radar ? columns >= 3 && double.IsFinite(minimum) : cells.Count > 0;
 }
 @if (Type == ChartType.Sankey)
 {
@@ -37,69 +37,100 @@ else
     <svg viewBox="0 0 800 320" class="w-full" role="group" aria-label="@(AriaLabel ?? "Chart data")">
         @if (Type == ChartType.Scatter || Type == ChartType.Bubble)
         {
-            var xmin = points.Min(p => p.Point.X);
-            var xmax = points.Max(p => p.Point.X);
-            var ymin = points.Min(p => p.Point.Y);
-            var ymax = points.Max(p => p.Point.Y);
-            var largest = Type == ChartType.Bubble ? points.Max(p => p.Point.Size) : 1;
-            <path d="M55 20V280H770" stroke="currentColor" fill="none" />
-            @foreach (var x in new[] { xmin, xmax }.Distinct())
+            var (xmin, ymin, largest) = points[0].Point;
+            double xmax = xmin, ymax = ymin;
+            bool bubble = Type == ChartType.Bubble;
+            for (int i = 1; i < points.Length; i++)
             {
+                var point = points[i].Point;
+                if (point.X < xmin) xmin = point.X;
+                if (point.X > xmax) xmax = point.X;
+                if (point.Y < ymin) ymin = point.Y;
+                if (point.Y > ymax) ymax = point.Y;
+                if (bubble && point.Size > largest) largest = point.Size;
+            }
+            <path d="M55 20V280H770" stroke="currentColor" fill="none" />
+            @for (int tick = 0; tick < (xmin == xmax ? 1 : 2); tick++)
+            {
+                double x = tick == 0 ? xmin : xmax;
                 <ChartSvgLabel X="@(76 + 670 * ChartNumberFormatting.Fraction(x,xmin,xmax))" Y="300" Text="@Options.FormatValue(x)" />
             }
-            @foreach (var y in new[] { ymin, ymax }.Distinct())
+            @for (int tick = 0; tick < (ymin == ymax ? 1 : 2); tick++)
             {
+                double y = tick == 0 ? ymin : ymax;
                 <ChartSvgLabel X="48" Y="@(256 - 214 * ChartNumberFormatting.Fraction(y,ymin,ymax))" Anchor="end" Text="@Options.FormatValue(y)" />
             }
             @foreach (var (r,p) in points)
             {
-                var description = $"{Series[indices[r]].Name}: ({Options.FormatValue(p.X)}, {Options.FormatValue(p.Y)})";
-                if (Type == ChartType.Bubble) description += $", size {Options.FormatValue(p.Size)}";
-                <circle cx="@ChartNumberFormatting.Format(76 + 670 * ChartNumberFormatting.Fraction(p.X,xmin,xmax))" cy="@ChartNumberFormatting.Format(256 - 214 * ChartNumberFormatting.Fraction(p.Y,ymin,ymax))" r="@ChartNumberFormatting.Format(Type == ChartType.Bubble ? 20 * Math.Sqrt(p.Size / largest) : 4)" fill="@Color(indices[r],Series[indices[r]])" fill-opacity=".75" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
+                var series = Series[indices[r]];
+                var description = bubble
+                    ? $"{series.Name}: ({Options.FormatValue(p.X)}, {Options.FormatValue(p.Y)}), size {Options.FormatValue(p.Size)}"
+                    : $"{series.Name}: ({Options.FormatValue(p.X)}, {Options.FormatValue(p.Y)})";
+                <circle cx="@ChartNumberFormatting.Format(76 + 670 * ChartNumberFormatting.Fraction(p.X,xmin,xmax))" cy="@ChartNumberFormatting.Format(256 - 214 * ChartNumberFormatting.Fraction(p.Y,ymin,ymax))" r="@ChartNumberFormatting.Format(bubble ? 20 * Math.Sqrt(p.Size / largest) : 4)" fill="@Color(indices[r],series)" fill-opacity=".75" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
             }
         }
         else if (Type == ChartType.Radar)
         {
-            var lo = Math.Min(0,cells.Min(c => c.Value));
-            var hi = Math.Max(0,cells.Max(c => c.Value));
-            foreach (var ring in Enumerable.Range(1, 4))
+            var lo = Math.Min(0, minimum);
+            var hi = Math.Max(0, maximum);
+            var axes = new (double Sin, double Cos)[columns];
+            for (int i = 0; i < columns; i++)
+                axes[i] = Math.SinCos(2 * Math.PI * i / columns - Math.PI / 2);
+            var polygon = new System.Text.StringBuilder();
+            for (int ring = 1; ring <= 4; ring++)
             {
-                <polygon points="@string.Join(" ", Enumerable.Range(0, columns).Select(i => Polar(i, columns, ring / 4d)))" fill="none" stroke="currentColor" opacity=".18" />
+                polygon.Clear();
+                for (int i = 0; i < columns; i++)
+                    AppendPoint(polygon, axes[i], ring / 4d);
+                <polygon points="@polygon.ToString()" fill="none" stroke="currentColor" opacity=".18" />
             }
-            foreach (var i in Enumerable.Range(0, columns))
+            for (int i = 0; i < columns; i++)
             {
-                var angle = Angle(i,columns);
-                <line x1="400" y1="160" x2="@ChartNumberFormatting.Format(400+110*Math.Cos(angle))" y2="@ChartNumberFormatting.Format(160+110*Math.Sin(angle))" stroke="currentColor" opacity=".25"/>
-                <ChartSvgLabel X="@(400+145*Math.Cos(angle))" Y="@(160+134*Math.Sin(angle))" Text="@Label(i)" />
+                var (sin, cos) = axes[i];
+                <line x1="400" y1="160" x2="@ChartNumberFormatting.Format(400+110*cos)" y2="@ChartNumberFormatting.Format(160+110*sin)" stroke="currentColor" opacity=".25"/>
+                <ChartSvgLabel X="@(400+145*cos)" Y="@(160+134*sin)" Text="@Label(i)" />
             }
-            foreach (var r in Enumerable.Range(0, indices.Length))
+            for (int r = 0; r < indices.Length; r++)
             {
                 var row = Series[indices[r]];
-                var complete = row.Values.Count == columns && row.Values.All(v => v.HasValue && double.IsFinite(v.Value));
+                bool complete = row.Values.Count == columns;
+                polygon.Clear();
+                for (int i = 0; complete && i < columns; i++)
+                {
+                    if (row.Values[i] is not double value || !double.IsFinite(value)) complete = false;
+                    else AppendPoint(polygon, axes[i], ChartNumberFormatting.Fraction(value, lo, hi));
+                }
+                var color = Color(indices[r], row);
                 if (complete)
                 {
-                    <polygon tabindex="0" role="img" aria-label="@($"{row.Name}: {string.Join(", ", row.Values.Select((v,i) => $"{Label(i)} {Options.FormatValue(v!.Value)}"))}")" points="@string.Join(" ", row.Values.Select((v,i) => Polar(i,columns,ChartNumberFormatting.Fraction(v!.Value,lo,hi))))" fill="@Color(indices[r],row)" fill-opacity=".15" stroke="@Color(indices[r],row)" stroke-width="2" />
+                    var label = new System.Text.StringBuilder(row.Name).Append(": ");
+                    for (int i = 0; i < columns; i++)
+                    {
+                        if (i > 0) label.Append(", ");
+                        label.Append(Label(i)).Append(' ').Append(Options.FormatValue(row.Values[i]!.Value));
+                    }
+                    <polygon tabindex="0" role="img" aria-label="@label.ToString()" points="@polygon.ToString()" fill="@color" fill-opacity=".15" stroke="@color" stroke-width="2" />
                 }
                 if (complete && !(row.ShowPoints ?? Options.ShowPoints)) continue;
-                foreach (int col in Enumerable.Range(0, row.Values.Count))
+                for (int col = 0; col < row.Values.Count; col++)
                 {
                     if (row.Values[col] is not double value || !double.IsFinite(value)) continue;
                     var radius = 110 * ChartNumberFormatting.Fraction(value,lo,hi);
                     var description = $"{row.Name}, {Label(col)}: {Options.FormatValue(value)}";
-                    <circle cx="@ChartNumberFormatting.Format(400+radius*Math.Cos(Angle(col,columns)))" cy="@ChartNumberFormatting.Format(160+radius*Math.Sin(Angle(col,columns)))" r="4" fill="@Color(indices[r],row)" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
+                    <circle cx="@ChartNumberFormatting.Format(400+radius*axes[col].Cos)" cy="@ChartNumberFormatting.Format(160+radius*axes[col].Sin)" r="4" fill="@color" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
                 }
             }
         }
         else if (Type == ChartType.Heatmap)
         {
             double w = 660d / columns, h = 245d / indices.Length;
-            var lo = cells.Min(c => c.Value);
-            var hi = cells.Max(c => c.Value);
-            foreach (var i in Enumerable.Range(0, columns))
+            var lo = minimum;
+            var hi = maximum;
+            for (int i = 0; i < columns; i++)
             {
                 <ChartSvgLabel X="@(120+(i+.5)*w)" Y="285" Text="@Label(i)" />
             }
-            foreach (var r in Enumerable.Range(0, indices.Length))
+            for (int r = 0; r < indices.Length; r++)
             {
                 <ChartSvgLabel X="110" Y="@(20+(r+.5)*h)" Anchor="end" Text="@Series[indices[r]].Name" />
             }
@@ -114,35 +145,48 @@ else
         {
             if (Type == ChartType.Treemap)
             {
-                var groups = cells.Where(c => c.Value > 0).GroupBy(c => c.Row).ToArray();
-                double scale = cells.Max(c => c.Value);
-                double total = cells.Sum(c => c.Value > 0 ? c.Value / scale : 0);
+                // Cells are already in series order. Each contiguous run is one treemap group.
+                double total = 0;
+                for (int i = 0; i < cells.Count; i++) total += cells[i].Value / maximum;
+                bool showGroup = cells[0].Row != cells[^1].Row;
                 double left = 10;
-                foreach (var group in groups)
+                for (int start = 0; start < cells.Count;)
                 {
-                    double width = 780 * (group.Sum(c => c.Value / scale) / total);
-                    var name = Series[indices[group.Key]].Name;
-                    bool showGroup = groups.Length > 1;
+                    int row = cells[start].Row;
+                    int end = start + 1;
+                    while (end < cells.Count && cells[end].Row == row) end++;
+                    var values = new double[end - start];
+                    var names = new string[values.Length];
+                    double weight = 0;
+                    for (int i = start; i < end; i++)
+                    {
+                        var cell = cells[i];
+                        weight += cell.Value / maximum;
+                        values[i - start] = cell.Value;
+                        names[i - start] = Label(cell.Col);
+                    }
+                    start = end;
+                    double width = 780 * (weight / total);
+                    var name = Series[indices[row]].Name;
                     if (showGroup && width >= name.Length * 7)
                     {
                         <ChartSvgLabel X="@(left + width / 2)" Y="14" Text="@name" />
                     }
                     <ChartTreemapPlot X="left" Y="@(showGroup ? 28 : 10)" Width="width" Height="@(showGroup ? 282 : 300)"
-                                      Values="@group.Select(c => c.Value).ToArray()" Names="@group.Select(c => Label(c.Col)).ToArray()"
+                                      Values="values" Names="names"
                                       GroupName="@name" Options="Options" />
                     left += width;
                 }
             }
             else
             {
-                var stages = cells.Where(c => c.Value > 0).ToArray();
-                var max = stages.Max(c => c.Value);
-                double h = 272d / stages.Length;
-                foreach (var i in Enumerable.Range(0, stages.Length))
+                var max = maximum;
+                double h = 272d / cells.Count;
+                for (int i = 0; i < cells.Count; i++)
                 {
-                    var stage = stages[i];
+                    var stage = cells[i];
                     var a = 280 * (stage.Value/max);
-                    var b = 280 * (stages[Math.Min(i+1,stages.Length-1)].Value/max);
+                    var b = 280 * (cells[Math.Min(i+1,cells.Count-1)].Value/max);
                     var top = 12 + i*h;
                     var description = $"{Label(stage.Col)}: {Options.FormatValue(stage.Value)}";
                     <polygon points="@Coords(485-a,top,485+a,top,485+b,top+h,485-b,top+h)" fill="@Color(i)" stroke="var(--background)" tabindex="0" role="img" aria-label="@description"><title>@description</title></polygon>
@@ -159,12 +203,13 @@ else
             double Y(double v) => 260-230*ChartNumberFormatting.Fraction(v,lo,hi);
             int count = candle ? candles.Length : box ? boxes.Length : cells.Count;
             double slot = 700d/count, half = Math.Min(32,slot*.32);
-            foreach (var v in new[] {lo,hi}.Distinct())
+            for (int tick = 0; tick < (lo == hi ? 1 : 2); tick++)
             {
+                double v = tick == 0 ? lo : hi;
                 <line x1="65" x2="765" y1="@ChartNumberFormatting.Format(Y(v))" y2="@ChartNumberFormatting.Format(Y(v))" stroke="currentColor" opacity=".2"/>
                 <ChartSvgLabel X="58" Y="@Y(v)" Anchor="end" Text="@Options.FormatValue(v)" />
             }
-            foreach (var i in Enumerable.Range(0, count))
+            for (int i = 0; i < count; i++)
             {
                 double start, end, low, high;
                 string name, description;
@@ -197,7 +242,7 @@ else
                     <rect x="@ChartNumberFormatting.Format(x-half)" y="@ChartNumberFormatting.Format(Math.Min(Y(start),Y(end)))" width="@ChartNumberFormatting.Format(2*half)" height="@ChartNumberFormatting.Format(Math.Max(1,Math.Abs(Y(start)-Y(end))))" fill="@Color(end >= start ? 0 : 1)" />
                     @if (box)
                     {
-                        <path d="@FormattableString.Invariant($"M{x-half} {Y(boxes[i].Median)}h{2*half} M{x-half/2} {Y(low)}h{half} M{x-half/2} {Y(high)}h{half}")" stroke="currentColor" stroke-width="2" />
+                        <path d="@(string.Create(CultureInfo.InvariantCulture, $"M{x-half} {Y(boxes[i].Median)}h{2*half} M{x-half/2} {Y(low)}h{half} M{x-half/2} {Y(high)}h{half}"))" stroke="currentColor" stroke-width="2" />
                     }
                     else if (!candle && i+1 < count)
                     {
@@ -233,9 +278,13 @@ else
         return totals;
     }
 
-    private List<(int Row, int Col, double Value)> CollectCells(int[] indices, out int columns)
+    private IReadOnlyList<(int Row, int Col, double Value)> CollectCells(int[] indices, out int columns, out double minimum, out double maximum)
     {
-        var cells = new List<(int Row, int Col, double Value)>();
+        List<(int Row, int Col, double Value)>? cells = null;
+        bool positiveOnly = Type == ChartType.Treemap || Type == ChartType.Funnel;
+        bool radar = Type == ChartType.Radar;
+        minimum = double.PositiveInfinity;
+        maximum = double.NegativeInfinity;
         int rows = Type == ChartType.Funnel || Type == ChartType.Waterfall ? Math.Min(indices.Length, 1) : indices.Length;
         columns = 0;
         for (int row = 0; row < rows; row++)
@@ -243,10 +292,14 @@ else
             var values = Series[indices[row]].Values;
             columns = Math.Max(columns, values.Count);
             for (int col = 0; col < values.Count; col++)
-                if (values[col] is double value && double.IsFinite(value))
-                    cells.Add((row, col, value));
+            {
+                if (values[col] is not double value || !double.IsFinite(value) || (positiveOnly && value <= 0)) continue;
+                if (value < minimum) minimum = value;
+                if (value > maximum) maximum = value;
+                if (!radar) (cells ??= []).Add((row, col, value));
+            }
         }
-        return cells;
+        return cells is null ? Array.Empty<(int, int, double)>() : cells;
     }
 
     private IEnumerable<(int Row, (double X, double Y, double Size) Point)> VisiblePoints(int[] indices)
@@ -256,10 +309,13 @@ else
             var series = Series[indices[row]];
             if (series.Points.Count > 0)
             {
-                foreach (var point in series.Points)
+                for (int i = 0; i < series.Points.Count; i++)
+                {
+                    var point = series.Points[i];
                     if (double.IsFinite(point.X) && double.IsFinite(point.Y) &&
                         (Type != ChartType.Bubble || double.IsFinite(point.Size) && point.Size > 0))
                         yield return (row, (point.X, point.Y, point.Size));
+                }
             }
             else
             {
@@ -276,9 +332,13 @@ else
 
     private string Label(int i) => Options.FormatLabel(i < Labels.Count ? Labels[i] : (i+1).ToString());
     private string Color(int i, ChartSeries? series = null) => series?.Color ?? (Options.Palette.Count == 0 ? "var(--series-1)" : Options.Palette[i % Options.Palette.Count]);
-    private static double Angle(int i,int count) => 2*Math.PI*i/count - Math.PI/2;
-    private static string Polar(int i,int count,double fraction) => Coords(400+110*fraction*Math.Cos(Angle(i,count)),160+110*fraction*Math.Sin(Angle(i,count)));
-    private static string Coords(double x, double y) => string.Create(CultureInfo.InvariantCulture, $"{x:0.###} {y:0.###}");
+    private static void AppendPoint(System.Text.StringBuilder polygon, (double Sin, double Cos) axis, double fraction)
+    {
+        if (polygon.Length > 0) polygon.Append(' ');
+        double radius = 110 * fraction;
+        polygon.Append(CultureInfo.InvariantCulture, $"{400 + radius * axis.Cos:0.###} {160 + radius * axis.Sin:0.###}");
+    }
+
     private static string Coords(double x1, double y1, double x2, double y2, double x3, double y3, double x4, double y4) =>
         string.Create(CultureInfo.InvariantCulture, $"{x1:0.###} {y1:0.###} {x2:0.###} {y2:0.###} {x3:0.###} {y3:0.###} {x4:0.###} {y4:0.###}");
 }

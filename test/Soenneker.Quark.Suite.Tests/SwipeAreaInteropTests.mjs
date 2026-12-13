@@ -96,3 +96,14 @@ test('nested areas do not dispatch the same swipe twice', () => {
     assert.equal(inner.calls.length, 1);
     destroy(inner.element); destroy(outer.element);
 });
+
+test('tracks the initiating touch when another finger is released first', () => {
+    const s = setup();
+    s.start();
+    const other = { identifier: 2, clientX: 600, clientY: 500 };
+    assert.equal(s.move(600, 500, { touches: [other] }).defaultPrevented, false);
+    assert.equal(s.move(400, 500).defaultPrevented, true);
+    s.end(400, 500, { changedTouches: [other, { identifier: 1, clientX: 400, clientY: 500 }] });
+    assert.deepEqual(s.calls, [['NotifySwipe', 'left']]);
+    destroy(s.element);
+});

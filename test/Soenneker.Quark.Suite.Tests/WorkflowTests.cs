@@ -265,6 +265,31 @@ public sealed class WorkflowTests : BunitContext
     }
 
     [Test]
+    public void Notifications_track_in_place_edits_and_preserve_group_order_when_filtered()
+    {
+        var now = DateTimeOffset.UtcNow;
+        QuarkNotification[] items =
+        [
+            new("a", "Older", null, now.AddDays(-1), Group: "First"),
+            new("b", "Newest", null, now, IsRead: true, Group: "First"),
+            new("c", "Middle", null, now.AddHours(-1), Group: "Second")
+        ];
+        var cut = Render<NotificationCenter>(p => p.Add(c => c.Items, items).Add(c => c.UnreadCount, 20));
+        cut.FindAll("article strong").Select(x => x.TextContent).Should().Equal("Newest", "Older", "Middle");
+        cut.Find("input").Change(true);
+        cut.FindAll("article strong").Select(x => x.TextContent).Should().Equal("Middle", "Older");
+        items[0] = items[0] with { Title = "Replaced", CreatedAt = now };
+        cut.Render(p => p.Add(c => c.Items, items));
+        cut.FindAll("article strong").Select(x => x.TextContent).Should().Equal("Replaced", "Middle");
+        items[0] = items[0] with { IsRead = true };
+        items[2] = items[2] with { IsRead = true };
+        cut.Render(p => p.Add(c => c.Items, items));
+        cut.FindAll("article").Should().BeEmpty();
+        cut.Find("header button:last-child").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("header [role=status]").TextContent.Should().Contain("20");
+    }
+
+    [Test]
     public async Task Notification_read_failure_preserves_unread_state_and_can_retry()
     {
         var fail = true;

@@ -15,33 +15,57 @@ public static class FilterEvaluator
         FilterFieldType.Number or FilterFieldType.Date => OrderedOperators,
         _ => ValueOperators
     };
-    public static bool IsValid(FilterRule rule, FilterField field)
+    internal static FilterField? FindField(IReadOnlyList<FilterField> fields, string key)
     {
+        for (int i = 0; i < fields.Count; i++)
+        {
+            var field = fields[i];
+            if (field.Key == key) return field;
+        }
+        return null;
+    }
+
+    internal static SelectOption? FindChoice(IReadOnlyList<SelectOption>? choices, string? value, bool enabledOnly)
+    {
+        if (choices is null) return null;
+        for (int i = 0; i < choices.Count; i++)
+        {
+            var choice = choices[i];
+            if (choice.Value == value && (!enabledOnly || !choice.Disabled)) return choice;
+        }
+        return null;
+    }
+
+    public static bool IsValid(FilterRule rule, FilterField field) => TryParseRule(rule, field, out _, out _);
+
+    private static bool TryParseRule(FilterRule rule, FilterField field, out decimal number, out DateOnly date)
+    {
+        number = default;
+        date = default;
         if (!Operators(field.Type).Contains(rule.Operator)) return false;
         if (rule.Operator is FilterOperator.IsEmpty or FilterOperator.IsNotEmpty) return true;
         return field.Type switch
         {
-            FilterFieldType.Number => decimal.TryParse(rule.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
-            FilterFieldType.Date => DateOnly.TryParseExact(rule.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
+            FilterFieldType.Number => decimal.TryParse(rule.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out number),
+            FilterFieldType.Date => DateOnly.TryParseExact(rule.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date),
             FilterFieldType.Boolean => bool.TryParse(rule.Value, out _),
-            FilterFieldType.Choice => field.Choices?.Any(x => x.Value == rule.Value && !x.Disabled) == true,
+            FilterFieldType.Choice => FindChoice(field.Choices, rule.Value, true) is not null,
             _ => rule.Value is not null
         };
     }
     public static bool Matches(FilterGroup group, IReadOnlyList<FilterField> fields, Func<string, object?> getValue)
     {
         bool all = group.Junction == FilterJunction.All;
-        foreach (var rule in group.Rules)
+        for (int i = 0; i < group.Rules.Count; i++)
         {
-            FilterField? field = null;
-            foreach (var candidate in fields)
-                if (candidate.Key == rule.Field) { field = candidate; break; }
+            var rule = group.Rules[i];
+            var field = FindField(fields, rule.Field);
             bool result = field is not null && Match(rule, field, getValue(rule.Field));
             if (result != all) return result;
         }
-        foreach (var child in group.Groups)
+        for (int i = 0; i < group.Groups.Count; i++)
         {
-            bool result = Matches(child, fields, getValue);
+            bool result = Matches(group.Groups[i], fields, getValue);
             if (result != all) return result;
         }
         return all || (group.Rules.Count == 0 && group.Groups.Count == 0);
@@ -50,22 +74,29 @@ public static class FilterEvaluator
     /// <summary>Snapshots a filter into a reusable, short-circuiting predicate. Recompile when filter rules or field definitions change.</summary>
     public static Func<T, bool> Compile<T>(FilterGroup group, IReadOnlyList<FilterField> fields, Func<T, string, object?> getValue)
     {
-        if (group.Rules.Count == 0 && group.Groups.Count == 0) return static _ => true;
-        var predicates = new Func<T, bool>[group.Rules.Count + group.Groups.Count];
-        int index = 0;
-        foreach (var rule in group.Rules)
-        {
-            var field = fields.FirstOrDefault(f => f.Key == rule.Field);
-            if (field is null || !IsValid(rule, field)) { predicates[index++] = static _ => false; continue; }
-            decimal number = field.Type == FilterFieldType.Number && rule.Operator is not (FilterOperator.IsEmpty or FilterOperator.IsNotEmpty)
-                ? decimal.Parse(rule.Value!, CultureInfo.InvariantCulture) : default;
-            DateOnly date = field.Type == FilterFieldType.Date && rule.Operator is not (FilterOperator.IsEmpty or FilterOperator.IsNotEmpty)
-                ? DateOnly.ParseExact(rule.Value!, "yyyy-MM-dd", CultureInfo.InvariantCulture) : default;
-            predicates[index++] = item => MatchValidated(rule, field, getValue(item, rule.Field), number, date);
-        }
-        foreach (var child in group.Groups) predicates[index++] = Compile(child, fields, getValue);
-        if (predicates.Length == 1) return predicates[0];
-        bool all = group.Junction == FilterJunction.All;
+        int count = group.Rules.Count + group.Groups.Count;
+        if (count == 0) return static _ => true;
+        if (count == 1)
+            return group.Rules.Count == 1 ? CompileRule(group.Rules[0], fields, getValue) : Compile(group.Groups[0], fields, getValue);
+
+        var predicates = new Func<T, bool>[count];
+        for (int i = 0; i < group.Rules.Count; i++)
+            predicates[i] = CompileRule(group.Rules[i], fields, getValue);
+        for (int i = 0; i < group.Groups.Count; i++)
+            predicates[group.Rules.Count + i] = Compile(group.Groups[i], fields, getValue);
+        return Combine(predicates, group.Junction);
+    }
+
+    private static Func<T, bool> CompileRule<T>(FilterRule rule, IReadOnlyList<FilterField> fields, Func<T, string, object?> getValue)
+    {
+        var field = FindField(fields, rule.Field);
+        if (field is null || !TryParseRule(rule, field, out var number, out var date)) return static _ => false;
+        return item => MatchValidated(rule, field, getValue(item, rule.Field), number, date);
+    }
+
+    private static Func<T, bool> Combine<T>(Func<T, bool>[] predicates, FilterJunction junction)
+    {
+        bool all = junction == FilterJunction.All;
         return item =>
         {
             foreach (var predicate in predicates)
@@ -78,11 +109,7 @@ public static class FilterEvaluator
     }
     private static bool Match(FilterRule rule, FilterField field, object? raw)
     {
-        if (!IsValid(rule, field)) return false;
-        decimal number = field.Type == FilterFieldType.Number && rule.Operator is not (FilterOperator.IsEmpty or FilterOperator.IsNotEmpty)
-            ? decimal.Parse(rule.Value!, CultureInfo.InvariantCulture) : default;
-        DateOnly date = field.Type == FilterFieldType.Date && rule.Operator is not (FilterOperator.IsEmpty or FilterOperator.IsNotEmpty)
-            ? DateOnly.ParseExact(rule.Value!, "yyyy-MM-dd", CultureInfo.InvariantCulture) : default;
+        if (!TryParseRule(rule, field, out var number, out var date)) return false;
         return MatchValidated(rule, field, raw, number, date);
     }
     private static bool MatchValidated(FilterRule rule, FilterField field, object? raw, decimal expectedNumber, DateOnly expectedDate)

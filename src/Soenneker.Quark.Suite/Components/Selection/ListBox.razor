@@ -2,8 +2,9 @@
 
 <select @attributes="AdditionalAttributes" aria-label="@Label" size="@Math.Max(2, Rows)" multiple="@Multiple" @onchange="Change">
     @{ var selected = SelectionMembership.ForRepeatedLookup(Value, Options.Count); }
-    @foreach (SelectOption option in Options)
+    @for (int i = 0; i < Options.Count; i++)
     {
+        var option = Options[i];
         <option @key="option.Value" value="@option.Value" selected="@selected.Contains(option.Value)" disabled="@option.Disabled">@option.Label</option>
     }
 </select>

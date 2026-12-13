@@ -91,13 +91,18 @@ export function configure(element, callback, options) {
     listen(doc, 'touchmove', event => {
         if (!gesture || gesture.id === 'mouse') return;
         if (event.touches.length !== 1) { cancel(); return; }
-        const point = Array.from(event.touches).find(touch => touch.identifier === gesture.id);
-        if (point) move(event, point);
+        const point = event.touches[0];
+        if (point.identifier === gesture.id) move(event, point);
     }, { passive: false });
     listen(doc, 'touchend', event => {
         if (!gesture || gesture.id === 'mouse') return;
-        const point = Array.from(event.changedTouches).find(touch => touch.identifier === gesture.id);
-        if (point) end(event, point);
+        for (let i = 0; i < event.changedTouches.length; i++) {
+            const point = event.changedTouches[i];
+            if (point.identifier === gesture.id) {
+                end(event, point);
+                break;
+            }
+        }
     }, { passive: true });
     listen(doc, 'touchcancel', cancel, { passive: true });
     if (options.enableMouse) {

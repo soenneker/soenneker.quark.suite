@@ -12,18 +12,34 @@
         if (depth.TryAdd(flow.Target, 0)) nodes.Add(flow.Target);
     }
     var outgoing = links.ToLookup(f => f.Source);
-    var incoming = links.ToLookup(f => f.Target);
-    var remaining = nodes.ToDictionary(n => n,n => incoming[n].Count());
-    var queue = new Queue<string>(nodes.Where(n => remaining[n] == 0));
+    var remaining = new Dictionary<string, int>(nodes.Count, StringComparer.Ordinal);
+    var weights = new Dictionary<string, double>(nodes.Count, StringComparer.Ordinal);
+    foreach (var n in nodes)
+    {
+        remaining.Add(n, 0);
+        weights.Add(n, 0);
+    }
+    foreach (var link in links)
+    {
+        remaining[link.Target]++;
+        weights[link.Target] += link.Value;
+    }
+    var queue = new Queue<string>();
+    foreach (var n in nodes)
+        if (remaining[n] == 0) queue.Enqueue(n);
     int visited = 0;
     while (queue.TryDequeue(out var node))
     {
         visited++;
+        double total = 0;
+        int nextDepth = depth[node] + 1;
         foreach (var link in outgoing[node])
         {
-            depth[link.Target] = Math.Max(depth[link.Target],depth[node]+1);
+            total += link.Value;
+            depth[link.Target] = Math.Max(depth[link.Target], nextDepth);
             if (--remaining[link.Target] == 0) queue.Enqueue(link.Target);
         }
+        weights[node] = Math.Max(weights[node], total);
     }
 }
 @if (nodes.Count == 0 || visited != nodes.Count)
@@ -33,10 +49,9 @@
 else
 {
     var levels = nodes.GroupBy(n => depth[n]).OrderBy(g => g.Key).ToArray();
-    var weights = nodes.ToDictionary(n => n,n => Math.Max(outgoing[n].Sum(f => f.Value),incoming[n].Sum(f => f.Value)));
     double gap = Math.Min(16,120d/levels.Max(g => g.Count()));
     double scale = levels.Min(g => (270-gap*(g.Count()-1))/g.Sum(n => weights[n]));
-    var positions = new Dictionary<string,(double X,double Y)>();
+    var positions = new Dictionary<string,(double X,double Y)>(nodes.Count, StringComparer.Ordinal);
     foreach (var level in levels)
     {
         double y = 25+(270-level.Sum(n => weights[n])*scale-gap*(level.Count()-1))/2;
@@ -60,7 +75,7 @@ else
             starts[link.Source] += width;
             ends[link.Target] += width;
             var description = $"{link.Source} to {link.Target}: {Options.FormatValue(link.Value)}";
-            <path d="@FormattableString.Invariant($"M{x1} {y1} C{mid} {y1} {mid} {y2} {x2} {y2}")" stroke="@Color(depth[link.Source])" stroke-width="@ChartNumberFormatting.Format(width)" opacity=".35" fill="none" role="img" tabindex="0" aria-label="@description"><title>@description</title></path>
+            <path d="@(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"M{x1} {y1} C{mid} {y1} {mid} {y2} {x2} {y2}"))" stroke="@Color(depth[link.Source])" stroke-width="@ChartNumberFormatting.Format(width)" opacity=".35" fill="none" role="img" tabindex="0" aria-label="@description"><title>@description</title></path>
         }
         @foreach (var n in nodes)
         {

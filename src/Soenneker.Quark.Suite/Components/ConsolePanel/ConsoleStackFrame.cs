@@ -4,12 +4,12 @@ namespace Soenneker.Quark;
 
 internal readonly record struct ConsoleStackFrame(string Prefix, string? Method, string? Arguments, string? Directory, string? File)
 {
-    internal static ConsoleStackFrame Parse(string line)
+    internal static ConsoleStackFrame Parse(ReadOnlySpan<char> line)
     {
-        if (!line.AsSpan().TrimStart().StartsWith("at ", StringComparison.Ordinal))
-            return new(line, null, null, null, null);
+        if (!line.TrimStart().StartsWith("at ", StringComparison.Ordinal))
+            return new(line.ToString(), null, null, null, null);
         int location = line.LastIndexOf(" in ", StringComparison.Ordinal);
-        ReadOnlySpan<char> method = location >= 0 ? line.AsSpan(0, location) : line.AsSpan();
+        ReadOnlySpan<char> method = location >= 0 ? line[..location] : line;
         int args = method.IndexOf('(');
         ReadOnlySpan<char> signature = args >= 0 ? method[..args] : method;
         int lastDot = signature.LastIndexOf('.');
@@ -18,7 +18,7 @@ internal readonly record struct ConsoleStackFrame(string Prefix, string? Method,
         string? file = null;
         if (location >= 0)
         {
-            ReadOnlySpan<char> path = line.AsSpan(location + 4);
+            ReadOnlySpan<char> path = line[(location + 4)..];
             int separator = Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\'));
             directory = separator >= 0 ? path[..(separator + 1)].ToString() : "";
             file = path[(separator + 1)..].ToString();

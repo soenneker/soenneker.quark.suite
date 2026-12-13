@@ -3,14 +3,15 @@
 @implements INotificationCenter
 @using System.Linq
 @using System.Threading
+@{ PrepareGroups(); }
 <section @attributes="@(WorkflowAttributes("notification-center", "space-y-3 rounded-md border p-3"))" aria-label="@Text["Notifications"]" aria-busy="@(_loading ? "true" : "false")">
     <header class="flex flex-wrap items-center justify-between gap-2">
-        <strong>@Text["Notifications"] <span role="status">@Unread @Text["Unread"]</span></strong>
+        <strong>@Text["Notifications"] <span role="status">@(Math.Max(0, UnreadCount ?? _loadedUnread)) @Text["Unread"]</span></strong>
         <button type="button" disabled="@(_loading || _marking)" @onclick="OnRefreshClick">@Text["Refresh"]</button>
         <label><input type="checkbox" @bind="_unreadOnly" /> @Text["Unread"]</label>
-        <button type="button" disabled="@(_marking || !Items.Any(n => !n.IsRead))" @onclick="() => Read(null)">@Text["MarkAllRead"]</button>
+        <button type="button" disabled="@(_marking || _loadedUnread == 0)" @onclick="() => Read(null)">@Text["MarkAllRead"]</button>
     </header>
-    @foreach (var group in Items.Where(n => !_unreadOnly || !n.IsRead).OrderByDescending(n => n.CreatedAt).GroupBy(n => n.Group))
+    @foreach (var group in _groups)
     {
         <div class="space-y-2">
             @if (!string.IsNullOrEmpty(group.Key)) { <h3 class="font-medium">@group.Key</h3> }
@@ -29,7 +30,7 @@
             }
         </div>
     }
-    @if (!_loading && !Items.Any(n => !_unreadOnly || !n.IsRead)) { <p>@Text["NoNotifications"]</p> }
+    @if (!_loading && _groups.Length == 0) { <p>@Text["NoNotifications"]</p> }
     @if (_loading) { <div role="status">@Text["Loading"]</div> }
     @if (_loadError) { <div role="alert">@Text["LoadError"]</div><button type="button" @onclick="LoadPage">@Text["Retry"]</button> }
     @if (_mutationError) { <div role="alert">@Text["SaveError"]</div> }
@@ -63,7 +64,42 @@
         if (!IsDisposed) StateHasChanged();
     }
     private Task LoadPage() => LoadPage(false);
-    private int Unread => Math.Max(0, UnreadCount ?? Items.Count(n => !n.IsRead));
+    private QuarkNotification[] _snapshot = [];
+    private IGrouping<string?, QuarkNotification>[] _groups = [];
+    private int _loadedUnread;
+    private bool _groupedUnreadOnly;
+
+    private void PrepareGroups()
+    {
+        // Notifications are immutable, but the parent may replace entries in the same list.
+        bool unchanged = _snapshot.Length == Items.Count;
+        for (int i = 0; unchanged && i < _snapshot.Length; i++)
+            unchanged = ReferenceEquals(_snapshot[i], Items[i]);
+
+        if (unchanged && _groupedUnreadOnly == _unreadOnly) return;
+        if (!unchanged)
+        {
+            if (_snapshot.Length != Items.Count) _snapshot = new QuarkNotification[Items.Count];
+            _loadedUnread = 0;
+            for (int i = 0; i < _snapshot.Length; i++)
+            {
+                var item = Items[i];
+                _snapshot[i] = item;
+                if (!item.IsRead) _loadedUnread++;
+            }
+        }
+
+        _groupedUnreadOnly = _unreadOnly;
+        if (_snapshot.Length == 0 || (_unreadOnly && _loadedUnread == 0))
+        {
+            _groups = [];
+            return;
+        }
+
+        IEnumerable<QuarkNotification> visible = _unreadOnly ? _snapshot.Where(static n => !n.IsRead) : _snapshot;
+        _groups = visible.OrderByDescending(static n => n.CreatedAt).GroupBy(static n => n.Group).ToArray();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender) { if (firstRender && Load is not null) { await LoadPage(); if (!IsDisposed) StateHasChanged(); } }
     private async Task LoadPage(bool reset)
     {
@@ -74,8 +110,18 @@
         try
         {
             var page = await Load(_continuation, cancellation.Token); if (IsDisposed || version != _loadVersion || cancellation.IsCancellationRequested) return;
-            var merged = (reset ? [] : Items).ToDictionary(n => n.Id);
-            foreach (var item in page.Items) merged[item.Id] = _readIds.Contains(item.Id) ? item with { IsRead = true } : item;
+            var merged = new Dictionary<string, QuarkNotification>((reset ? 0 : Items.Count) + page.Items.Count, StringComparer.Ordinal);
+            if (!reset)
+                for (int i = 0; i < Items.Count; i++)
+                {
+                    var item = Items[i];
+                    merged.Add(item.Id, item);
+                }
+            for (int i = 0; i < page.Items.Count; i++)
+            {
+                var item = page.Items[i];
+                merged[item.Id] = !item.IsRead && _readIds.Contains(item.Id) ? item with { IsRead = true } : item;
+            }
             Items = merged.Values.ToArray();
             _continuation = page.ContinuationToken is { } token && _seenTokens.Add(token) ? token : null;
             _loaded = true; _resetPending = false;

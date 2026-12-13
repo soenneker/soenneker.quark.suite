@@ -29,8 +29,10 @@ internal static class ThemeUtilityConverter
             AddDeclaration(ref buffer, selector, property, configured.Value);
             return;
         }
-        foreach (var utility in configured.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var range in configured.Value.AsSpan().Split(' '))
         {
+            var utility = configured.Value.AsSpan()[range];
+            if (utility.IsEmpty) continue;
             var target = selector;
             var depth = 0;
             var start = 0;
@@ -45,13 +47,13 @@ internal static class ThemeUtilityConverter
                     {
                         "hover" => "&:hover", "focus" => "&:focus", "focus-visible" => "&:focus-visible",
                         "active" => "&:active", "disabled" => "&:disabled", "checked" => "&:checked",
-                        _ when variant.StartsWith('[') && variant.EndsWith(']') => variant[1..^1].Replace('_', ' '),
+                        _ when variant.Length >= 2 && variant[0] == '[' && variant[^1] == ']' => variant[1..^1].ToString().Replace('_', ' '),
                         _ => throw new NotSupportedException($"Theme variant '{variant}' is not supported. Use an explicit theme rule.")
                     });
                     start = i + 1;
                 }
             }
-            var token = utility[start..];
+            var token = configured.Value[(range.Start.Value + start)..range.End.Value];
             CollectClassOnlyDeclarations<TBuilder>(ref buffer, target, token, property);
         }
     }

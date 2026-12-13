@@ -3,7 +3,7 @@
 @{ var selected = SelectionMembership.ForRepeatedLookup(Value); }
 <div class="relative" @onkeydown="HandleKey">
 
-    <button @ref="_trigger" type="button" aria-expanded="@(Open ? "true" : "false")" @onclick="() => Open = !Open">@(Value.Count == 0 ? Label : string.Join(", ", Labels(Nodes, selected)))</button>
+    <button @ref="_trigger" type="button" aria-expanded="@(Open ? "true" : "false")" @onclick="() => Open = !Open">@(Value.Count == 0 ? Label : SelectedLabels(selected))</button>
     @if (Open)
     {
     <div class="absolute z-10 rounded border bg-background p-2">
@@ -29,19 +29,34 @@
         }
     }
     private readonly HashSet<string> _expanded = [];
-    private IEnumerable<string> Labels(IReadOnlyList<TreeSelectNode> nodes, IEnumerable<string> selected)
+    private string SelectedLabels(IEnumerable<string> selected)
     {
-        foreach (var node in nodes)
+        string? first = null;
+        System.Text.StringBuilder? labels = null;
+        AppendLabels(Nodes, selected, ref first, ref labels);
+        return labels?.ToString() ?? first ?? string.Empty;
+    }
+
+    private static void AppendLabels(IReadOnlyList<TreeSelectNode> nodes, IEnumerable<string> selected,
+        ref string? first, ref System.Text.StringBuilder? labels)
+    {
+        for (int i = 0; i < nodes.Count; i++)
         {
-            if (selected.Contains(node.Key)) yield return node.Label;
-            if (node.Children is not null)
-                foreach (var label in Labels(node.Children, selected)) yield return label;
+            var node = nodes[i];
+            if (selected.Contains(node.Key))
+            {
+                if (first is null) first = node.Label;
+                else (labels ??= new(first)).Append(", ").Append(node.Label);
+            }
+            if (node.Children is { Count: > 0 } children)
+                AppendLabels(children, selected, ref first, ref labels);
         }
     }
 
     private RenderFragment Branch(IReadOnlyList<TreeSelectNode> nodes, IEnumerable<string> selected) => @<ul class="ps-3">
-        @foreach (var node in nodes)
+        @for (int index = 0; index < nodes.Count; index++)
         {
+            var node = nodes[index];
             bool isSelected = selected.Contains(node.Key);
             bool expanded = _expanded.Contains(node.Key);
             <li @key="node.Key">

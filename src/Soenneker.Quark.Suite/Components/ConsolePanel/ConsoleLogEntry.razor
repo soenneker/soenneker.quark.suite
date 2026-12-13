@@ -4,10 +4,10 @@
 @implements IConsoleLogEntry
 
 <div @attributes="BuildAttributes()">
-    @if ((FormatExceptions ?? PanelFormatExceptions) && _traceStart >= 0)
+    @if (_trace.Length != 0)
     {
         <div class="console-exception">
-            @(_summaryMessage ??= RenderMessage(_displaySummary))
+            @(_textMessage ??= RenderMessage(_displayText))
             <details class="console-details @(ResolvedShowWrapToggle ? "console-has-wrap" : null)">
                 <summary class="console-summary"><span class="console-show">Show stack trace</span><span class="console-hide">Hide stack trace</span></summary>
                 @RenderWrapToggle()
@@ -63,12 +63,10 @@
     private bool? _previousWrapLines;
     private bool? _previousShowWrapToggle;
     private ConsoleJsonContent _displayText = new("", []);
-    private ConsoleJsonContent _displaySummary = new("", []);
+    private bool _previousFormatExceptions;
     private bool _previousFormatJson;
     private string? _previousText;
-    private string _summary = "";
     private ConsoleStackFrame[] _trace = [];
-    private int _traceStart = -1;
     private bool _wrap = true;
 
     protected override void OnParametersSet()
@@ -80,33 +78,52 @@
         _previousWrapLines = wrapLines;
         _previousShowWrapToggle = ResolvedShowWrapToggle;
         bool formatJson = FormatJson ?? PanelFormatJson;
-        if (_previousText == Text && _previousFormatJson == formatJson) return;
-        _textMessage = _summaryMessage = null;
+        bool formatExceptions = FormatExceptions ?? PanelFormatExceptions;
+        if (_previousText == Text && _previousFormatJson == formatJson && _previousFormatExceptions == formatExceptions) return;
+        _textMessage = null;
         _previousFormatJson = formatJson;
-        _displayText = formatJson ? ConsoleJsonFormatter.Format(Text) : new ConsoleJsonContent(Text, []);
+        _previousFormatExceptions = formatExceptions;
         _previousText = Text;
-        _traceStart = -1;
         _trace = [];
-        if (!Text.Contains("Exception", StringComparison.Ordinal) || Text.IndexOf('\n') < 0) return;
-        string[] lines = Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        // Require both an exception heading and a stack frame; ordinary multiline logs remain plain text.
-        var hasException = false;
-        for (var i = 1; i < lines.Length; i++)
+        string message = formatExceptions ? ExtractSummary() : Text;
+        _displayText = formatJson ? ConsoleJsonFormatter.Format(message) : new ConsoleJsonContent(message, []);
+    }
+
+    private string ExtractSummary()
+    {
+        int heading = Text.IndexOf("Exception", StringComparison.Ordinal);
+        if (heading < 0) return Text;
+
+        // Look for a frame after the exception heading before materializing any lines.
+        ReadOnlySpan<char> text = Text;
+        int newline = text[heading..].IndexOf('\n');
+        if (newline < 0) return Text;
+        int start = heading + newline + 1;
+        while (true)
         {
-            hasException |= lines[i - 1].Contains("Exception", StringComparison.Ordinal);
-            if (!hasException || !lines[i].AsSpan().TrimStart().StartsWith("at ", StringComparison.Ordinal)) continue;
-            _traceStart = i;
-            _summary = string.Join("\n", lines, 0, i);
-            _displaySummary = formatJson ? ConsoleJsonFormatter.Format(_summary) : new ConsoleJsonContent(_summary, []);
-            _trace = new ConsoleStackFrame[lines.Length - i];
-            for (int j = i; j < lines.Length; j++)
-                _trace[j - i] = ConsoleStackFrame.Parse(lines[j]);
-            break;
+            newline = text[start..].IndexOf('\n');
+            var line = newline < 0 ? text[start..] : text.Slice(start, newline);
+            if (line.TrimStart().StartsWith("at ", StringComparison.Ordinal)) break;
+            if (newline < 0) return Text;
+            start += newline + 1;
         }
+
+        int end = start - 1;
+        if (end > 0 && text[end - 1] == '\r') end--;
+        string summary = Text[..end].Replace("\r\n", "\n", StringComparison.Ordinal);
+        ReadOnlySpan<char> trace = text[start..];
+        _trace = new ConsoleStackFrame[trace.Count('\n') + 1];
+        int index = 0;
+        foreach (var range in trace.Split('\n'))
+        {
+            var line = trace[range];
+            if (range.End.Value < trace.Length && line.EndsWith("\r")) line = line[..^1];
+            _trace[index++] = ConsoleStackFrame.Parse(line);
+        }
+        return summary;
     }
 
     private RenderFragment? _textMessage;
-    private RenderFragment? _summaryMessage;
     private RenderFragment? _wrapToggle;
 
     private RenderFragment RenderWrapToggle() => _wrapToggle ??= @<text>

@@ -87,6 +87,18 @@ public sealed class ChartRenderTests : BunitContext
     }
 
     [Test]
+    public void Treemap_preserves_column_labels_across_empty_rows_and_nonpositive_cells()
+    {
+        ChartSeries[] series = [new("First", new[] { 0d, 2, -1 }), new("Empty", new[] { -2d, 0 }),
+            new("Last", new[] { 1d, -1, 3 })];
+        var chart = Render<Chart>(p => p.Add(c => c.Series, series).Add(c => c.Type, ChartType.Treemap)
+            .Add(c => c.Labels, new[] { "Alpha", "Bravo", "Charlie" }));
+        chart.FindAll("svg rect").Should().HaveCount(3);
+        chart.Markup.Should().Contain("First, Bravo: 2").And.Contain("Last, Alpha: 1").And.Contain("Last, Charlie: 3");
+        chart.Find("svg rect").GetAttribute("width").Should().Be("260");
+    }
+
+    [Test]
     public void Treemap_sizes_stay_finite_across_extreme_weights()
     {
         ChartSeries[] series = [new("Large", new[] { double.MaxValue, double.MaxValue }),
