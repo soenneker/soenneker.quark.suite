@@ -23,6 +23,24 @@ public sealed class WorkflowTests : BunitContext
         Services.AddSingleton<IQuarkLocalizer>(_localizer); Services.AddSingleton<IInputInterop, InputSelectionTestInterop>(); }
 
     [Test]
+    public async Task Virtual_items_preserve_the_window_and_pin_across_append_and_reorder()
+    {
+        var keys = new List<string> { "a", "b", "c" };
+        var cut = Render<VirtualItems>(p => p.Add(c => c.ItemKeys, keys));
+        await cut.InvokeAsync(() => cut.Instance.SetVirtualWindow(1, 1, 24, 24, false, 0, 0, 0));
+        keys.AddRange(["d", "e"]);
+        cut.Render(p => p.Add(c => c.ItemKeys, keys));
+        cut.FindAll("[data-virtual-key]").Select(row => row.GetAttribute("data-virtual-key")).Should().Equal("a", "b");
+        keys.Reverse();
+        cut.Render(p => p.Add(c => c.ItemKeys, keys));
+        cut.FindAll("[data-virtual-key]").Select(row => row.GetAttribute("data-virtual-key")).Should().Equal("b", "a");
+        keys.Add("f");
+        keys.Add("b");
+        Action duplicate = () => cut.Render(p => p.Add(c => c.ItemKeys, keys));
+        duplicate.Should().Throw<ArgumentException>().WithMessage("*unique*");
+    }
+
+    [Test]
     public async Task Virtual_items_refresh_mutated_keys_sorting_and_pinned_rows()
     {
         string[] keys = ["a", "b", "c"];
@@ -68,6 +86,32 @@ public sealed class WorkflowTests : BunitContext
         _localizer["AddGroup"].Should().Be("Add group");
         await cut.FindAll("button").First(x => x.TextContent == "Añadir filtro").ClickAsync();
         cut.FindAll("[data-slot='filter-rule']").Count.Should().Be(1);
+    }
+
+    [Test]
+    public async Task DataTable_selection_follows_row_keys_after_sorting_and_relocalizing()
+    {
+        var data = new DataTableData<string>
+        {
+            Items = ["beta", "alpha"],
+            RowKey = item => item,
+            Columns = [new() { Key = "name", Title = "Name", Value = item => item }]
+        };
+        var cut = Render<DataTable>(p => p.Add(c => c.SelectionEnabled, true).Add(c => c.Data, data));
+        cut.Find("tbody input").GetAttribute("aria-label").Should().Be("Select beta");
+        await cut.Find("th[scope='col'] button").ClickAsync();
+        cut.Find("tbody input").GetAttribute("aria-label").Should().Be("Select alpha");
+        await cut.Find("tbody input").ChangeAsync(new ChangeEventArgs { Value = true });
+        cut.Instance.SelectedKeys.Should().Equal("alpha");
+
+        await cut.InvokeAsync(() =>
+        {
+            _localizer.SetTranslations("es", new Dictionary<string, string> { ["Select"] = "Elegir" });
+            _localizer.SetCulture(CultureInfo.GetCultureInfo("es"));
+        });
+        cut.Find("tbody input").GetAttribute("aria-label").Should().Be("Elegir alpha");
+        await cut.Find("input[aria-label='Elegir beta']").ChangeAsync(new ChangeEventArgs { Value = true });
+        cut.Instance.SelectedKeys.Should().BeEquivalentTo(new[] { "alpha", "beta" });
     }
 
     [Test]

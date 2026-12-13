@@ -28,8 +28,10 @@ else
             {
                 <div @key="(index, true)" aria-hidden="true" data-virtual-spacer="@(index == FirstIndex ? "top" : null)" style="@SpacerStyle(space)" />
             }
-            <div @key="ItemKeys[index]" role="@(Sortable ? "listitem" : null)" data-virtual-key="@ItemKeys[index]" data-sortable-id="@(Sortable ? ItemKeys[index] : null)"
-                 data-disabled="@(_disabledKeys.Contains(ItemKeys[index]) ? "true" : null)" aria-disabled="@(_disabledKeys.Contains(ItemKeys[index]) ? "true" : null)"
+            var key = ItemKeys[index];
+            var disabled = _disabledKeys.Count > 0 && _disabledKeys.Contains(key);
+            <div @key="key" role="@(Sortable ? "listitem" : null)" data-virtual-key="@key" data-sortable-id="@(Sortable ? key : null)"
+                 data-disabled="@(disabled ? "true" : null)" aria-disabled="@(disabled ? "true" : null)"
                  data-sortable-item="@(Sortable ? "" : null)" data-kanban-item="@(Sortable ? "" : null)"
                  style="@(Sortable ? "display: flow-root; overflow-anchor: none; padding-bottom:0.5rem;" : "display: flow-root; overflow-anchor: none;")">
                 @ItemTemplate?.Invoke(index)
@@ -43,7 +45,7 @@ else
 @code {
     [Parameter] public IReadOnlyList<string> DisabledKeys { get; set; } = [];
     private HashSet<string> _disabledKeys = [];
-    private string[]? _validatedKeys;
+    private OrderedDictionary<string, byte>? _validatedKeys;
     private bool _viewportDirty = true;
     private (bool Follow, bool Before, bool After, bool Parent) _viewportOptions;
     private ElementReference _initializedElement;
@@ -88,7 +90,9 @@ else
     private double _top, _bottom;
     private int Start => Enabled ? Math.Min(_start, ItemKeys.Count) : 0;
     private int End => Enabled ? Math.Min(ItemKeys.Count, _start + _count) : ItemKeys.Count;
-    private static string SpacerStyle(double height) => $"height:{height.ToString(System.Globalization.CultureInfo.InvariantCulture)}px; padding:0; border:0; overflow-anchor:none;";
+    private static string SpacerStyle(double height) => height == 0
+        ? "height:0px; padding:0; border:0; overflow-anchor:none;"
+        : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"height:{height}px; padding:0; border:0; overflow-anchor:none;");
 
     public ValueTask ScrollToIndex(int index, string? focusSelector = null) => ViewportInterop.ScrollToIndex(ElementRef, index, focusSelector);
     public ValueTask JumpToEnd() => ViewportInterop.JumpToEnd(ElementRef);
@@ -127,27 +131,7 @@ else
     {
         base.OnParametersSet();
         if (VirtualColumnCount < 1) throw new ArgumentOutOfRangeException(nameof(VirtualColumnCount));
-        if (_validatedKeys is null || !_validatedKeys.SequenceEqual(ItemKeys))
-        {
-            _viewportDirty = true;
-            string? firstKey = _validatedKeys is not null && (uint)_start < (uint)_validatedKeys.Length ? _validatedKeys[_start] : null;
-            string? pinnedKey = _validatedKeys is not null && (uint)_pinned < (uint)_validatedKeys.Length ? _validatedKeys[_pinned] : null;
-            var snapshot = new string[ItemKeys.Count];
-            var seen = new HashSet<string>(snapshot.Length, StringComparer.Ordinal);
-            int nextStart = _start, nextPin = -1;
-            for (int i = 0; i < snapshot.Length; i++)
-            {
-                string key = ItemKeys[i];
-                if (key is null || !seen.Add(key))
-                    throw new ArgumentException("Virtual item keys must be non-null and unique.", nameof(ItemKeys));
-                snapshot[i] = key;
-                if (key == firstKey) nextStart = i;
-                if (key == pinnedKey) nextPin = i;
-            }
-            _start = nextStart;
-            _pinned = nextPin;
-            _validatedKeys = snapshot;
-        }
+        UpdateKeys();
         if (!_disabledKeys.SetEquals(DisabledKeys))
         {
             _disabledKeys = DisabledKeys.ToHashSet(StringComparer.Ordinal);
@@ -155,6 +139,51 @@ else
         }
         var options = (FollowEnd, HasBefore, HasAfter, ParentScroll || TableBody);
         if (_viewportOptions != options) { _viewportOptions = options; _viewportDirty = true; }
+    }
+
+    private void UpdateKeys()
+    {
+        // The caller may edit the same list in place. Verify its prefix before
+        // extending the ordered index, which also enforces key uniqueness.
+        var previous = _validatedKeys;
+        int oldCount = previous?.Count ?? 0;
+        int count = ItemKeys.Count;
+        int matched = 0;
+        while (matched < oldCount && matched < count && previous!.GetAt(matched).Key == ItemKeys[matched])
+            matched++;
+        if (previous is not null && matched == oldCount)
+        {
+            if (matched == count) return;
+            try
+            {
+                for (int i = matched; i < count; i++)
+                    AddKey(previous, ItemKeys[i]);
+            }
+            catch
+            {
+                while (previous.Count > oldCount) previous.RemoveAt(previous.Count - 1);
+                throw;
+            }
+        }
+        else
+        {
+            string? firstKey = (uint)_start < (uint)oldCount ? previous!.GetAt(_start).Key : null;
+            string? pinnedKey = (uint)_pinned < (uint)oldCount ? previous!.GetAt(_pinned).Key : null;
+            var snapshot = new OrderedDictionary<string, byte>(count, StringComparer.Ordinal);
+            for (int i = 0; i < count; i++)
+                AddKey(snapshot, ItemKeys[i]);
+            int start = firstKey is null ? -1 : snapshot.IndexOf(firstKey);
+            if (start >= 0) _start = start;
+            _pinned = pinnedKey is null ? -1 : snapshot.IndexOf(pinnedKey);
+            _validatedKeys = snapshot;
+        }
+        _viewportDirty = true;
+    }
+
+    private static void AddKey(OrderedDictionary<string, byte> index, string key)
+    {
+        if (key is null || !index.TryAdd(key, 0))
+            throw new ArgumentException("Virtual item keys must be non-null and unique.", nameof(ItemKeys));
     }
 
     protected override void ApplyDefaultParameters()

@@ -86,7 +86,9 @@
     private double _bottom;
     private bool _paused;
     private bool _loadingOlder;
-    private static string SpacerStyle(double height) => $"height: {height.ToString(System.Globalization.CultureInfo.InvariantCulture)}px; overflow-anchor: none;";
+    private static string SpacerStyle(double height) => height == 0
+        ? "height: 0px; overflow-anchor: none;"
+        : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"height: {height}px; overflow-anchor: none;");
 
     [JSInvokable]
     public Task SetWindow(int start, int count, double top, double bottom, bool paused) => InvokeAsync(() =>
@@ -220,17 +222,36 @@
 
     private string? ResolveText() => TextProvider?.Invoke() ?? Text;
 
+    private bool _viewportDirty = true;
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        // A parent can mutate the keys in place. Local window updates only change
+        // the mounted rows, which the viewport already observes in the browser.
+        _viewportDirty = true;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_disposed.Value)
+        if (_viewportDirty && !_disposed.Value)
         {
             using (await _interopLock.Lock())
             {
-                if (!_disposed.Value)
+                if (_viewportDirty && !_disposed.Value)
                 {
+                    _viewportDirty = false;
                     _receiver ??= DotNetObjectReference.Create(this);
-                    await ConsolePanelInterop.UpdateViewport(_element, _receiver, ItemTemplate is null ? null : ItemKeys, AutoScroll, HasOlderItems);
-                    _autoScrollInitialized.Value = true;
+                    try
+                    {
+                        await ConsolePanelInterop.UpdateViewport(_element, _receiver, ItemTemplate is null ? null : ItemKeys, AutoScroll, HasOlderItems);
+                        _autoScrollInitialized.Value = true;
+                    }
+                    catch
+                    {
+                        _viewportDirty = true;
+                        throw;
+                    }
                 }
             }
         }

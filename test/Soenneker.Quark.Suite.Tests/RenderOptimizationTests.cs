@@ -20,6 +20,31 @@ public sealed class RenderOptimizationTests : BunitContext
     }
 
     [Test]
+    public async Task Empty_delivery_after_mutable_parameters_rebuilds_attributes_once()
+    {
+        var attrs = new Dictionary<string, object> { ["title"] = "before" };
+        var cut = Render<AttributeCacheProbe>(p => p.Add(c => c.Attributes, attrs));
+        attrs["title"] = "after";
+        await cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.Empty));
+        cut.Find("div").GetAttribute("title").Should().Be("after");
+        int builds = cut.Instance.AttributeBuilds;
+        await cut.InvokeAsync(() => cut.Instance.SetParametersAsync(ParameterView.Empty));
+        cut.Instance.AttributeBuilds.Should().Be(builds);
+    }
+
+    [Test]
+    public void Long_class_reuse_compares_the_entire_output()
+    {
+        string prefix = new string('a', 200);
+        var first = Render<AttributeCacheProbe>(p => p.Add(c => c.VisualClass, prefix + "x"));
+        var second = Render<AttributeCacheProbe>(p => p.Add(c => c.VisualClass, prefix + "y"));
+        first.Instance.LastClass.Should().Be(prefix + "x");
+        second.Instance.LastClass.Should().Be(prefix + "y");
+        second.Render(p => p.Add(c => c.VisualClass, prefix + "z"));
+        second.Instance.LastClass.Should().Be(prefix + "z");
+    }
+
+    [Test]
     public void Dynamic_presets_observe_captured_state_with_the_same_token()
     {
         CssValue<WidthBuilder> width = "w-1";

@@ -1,7 +1,7 @@
 @namespace Soenneker.Quark
 
 <select @attributes="AdditionalAttributes" aria-label="@Label" size="@Math.Max(2, Rows)" multiple="@Multiple" @onchange="Change">
-    @{ var selected = SelectionMembership.ForRepeatedLookup(Value, Options.Count); }
+    @{ var selected = SelectionMembership.ForRender(Value, ref _selectionIndex, Options.Count); }
     @for (int i = 0; i < Options.Count; i++)
     {
         var option = Options[i];
@@ -10,6 +10,8 @@
 </select>
 
 @code {
+    private HashSet<string>? _selectionIndex;
+
     [Parameter, EditorRequired] public string Label { get; set; } = "";
     [Parameter] public int Rows { get; set; } = 6;
     [Parameter] public bool Multiple { get; set; }

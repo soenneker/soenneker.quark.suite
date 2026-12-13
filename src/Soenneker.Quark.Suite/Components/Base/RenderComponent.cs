@@ -60,10 +60,10 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
             return base.SetParametersAsync(parameters);
         }
 
-        bool equal = CompareAndCaptureParameters(parameters, out bool hasRenderFragment, out bool hasMutableParameter);
-        _incomingParametersChanged.Value = hasRenderFragment || !equal || hasMutableParameter;
+        bool equal = CompareAndCaptureParameters(parameters, out bool hasRenderFragment);
+        _incomingParametersChanged.Value = hasRenderFragment || !equal;
 
-        if (!equal || hasMutableParameter || _renderInvalidated.Value || (hasRenderFragment && !IndependentChildContent))
+        if (!equal || _renderInvalidated.Value)
             _cachedAttrs = null;
 
         return base.SetParametersAsync(parameters);
@@ -126,7 +126,6 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
 
         _shouldRender.Value = _incomingParametersChanged.Value || _renderInvalidated.Value;
         _renderInvalidated.Value = false;
-        _hasPreviousParameters = true;
         _incomingParametersChanged.Value = false;
     }
 
@@ -141,7 +140,7 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
                 return _cachedAttrs;
         }
 
-        var attrs = BeginAttributeBuild(8 + (AdditionalAttributes?.Count ?? 0) + (Attributes?.Count ?? 0));
+        var attrs = BeginAttributeBuild();
         var cls = new PooledStringBuilder(stackalloc char[64]);
         var sty = new PooledStringBuilder(stackalloc char[128]);
 
@@ -153,7 +152,9 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
             MergeAttributes(Attributes, attrs, ref sty, ref cls);
 
             if (cls.Length > 0)
-                attrs["class"] = ReuseString(ref cls, ref _lastClass);
+                attrs["class"] = _lastClass is null && cls.Length is >= 128 and <= 4096
+                    ? _lastClass = RenderedClassCache.GetOrCreate(cls.AsSpan())
+                    : ReuseString(ref cls, ref _lastClass);
             else
                 _lastClass = null;
 
@@ -176,19 +177,22 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
         }
     }
 
-    private Dictionary<string, object> BeginAttributeBuild(int capacity)
+    internal virtual int InitialAttributeCapacity => 3;
+
+    private Dictionary<string, object> BeginAttributeBuild()
     {
         _useAttrsA = !_useAttrsA;
         ref var buffer = ref (_useAttrsA ? ref _attrsA : ref _attrsB);
 
         if (buffer is null)
         {
+            var previous = _useAttrsA ? _attrsB : _attrsA;
+            int capacity = previous?.Count ?? (InitialAttributeCapacity + (AdditionalAttributes?.Count ?? 0) + (Attributes?.Count ?? 0));
             buffer = new Dictionary<string, object>(capacity, StringComparer.OrdinalIgnoreCase);
             return buffer;
         }
 
         buffer.Clear();
-        buffer.EnsureCapacity(capacity);
         return buffer;
     }
 
@@ -270,25 +274,29 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
             hc.Add(v.Value);
     }
 
-    private bool CompareAndCaptureParameters(ParameterView parameters, out bool hasRenderFragment, out bool hasMutableParameter)
+    private bool CompareAndCaptureParameters(ParameterView parameters, out bool hasRenderFragment)
     {
         bool equal = _hasPreviousParameters;
         hasRenderFragment = false;
-        hasMutableParameter = false;
         int index = 0;
         foreach (var parameter in parameters)
         {
-            // Any delegate may contain captured render state, including RenderFragment<T>.
-            if (parameter.Value is Delegate)
+            object? value = parameter.Value;
+            if (value is Delegate && IndependentChildContent && parameter.Name == nameof(ChildContent))
             {
                 hasRenderFragment = true;
-                if (IndependentChildContent && parameter.Name == nameof(ChildContent))
-                    continue;
+                continue;
             }
 
-            object? value = parameter.Value;
-            if (!hasMutableParameter && !IsStableParameter(value))
-                hasMutableParameter = true;
+            // Mutable values and captured delegates force a fresh render. A partial
+            // snapshot cannot be used even if the next delivery is empty.
+            if (!IsStableParameter(value))
+            {
+                _previousParameters?.Clear();
+                _hasPreviousParameters = false;
+                return false;
+            }
+
             var previousParameters = _previousParameters ??= new List<KeyValuePair<string, object?>>();
             if (index >= previousParameters.Count)
             {
@@ -311,13 +319,14 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
             equal = false;
             captured.RemoveRange(index, captured.Count - index);
         }
+        _hasPreviousParameters = true;
         return equal;
     }
 
     private static bool IsStableParameter(object? value)
     {
         if (value is QuarkPresetToken preset) return preset.IsFrozen;
-        return value is null or string or Type or Delegate or EventCallback or Enum or
+        return value is null or string or Type or EventCallback or Enum or
             bool or char or byte or sbyte or short or ushort or int or uint or long or ulong or
             nint or nuint or float or double or decimal or DateTime or DateTimeOffset or TimeSpan or
             DateOnly or TimeOnly or Guid || StableCssParameters.Contains(value.GetType());

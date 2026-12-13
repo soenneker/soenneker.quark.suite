@@ -14,6 +14,8 @@ namespace Soenneker.Quark;
 /// </summary>
 public abstract class FormControlElementBase : InteractiveElement, IValidationFieldBinding
 {
+    internal override int InitialAttributeCapacity => 7;
+
     [Parameter]
     public FieldIdentifier? ValidationField { get; set; }
 

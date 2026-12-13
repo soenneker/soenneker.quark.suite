@@ -8,6 +8,8 @@ namespace Soenneker.Quark;
 /// </summary>
 public abstract class TriggerElement : InteractiveElement
 {
+    internal override int InitialAttributeCapacity => 7;
+
     /// <summary>
     /// Gets or sets a value indicating whether disabled.
     /// </summary>

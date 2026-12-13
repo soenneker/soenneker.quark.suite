@@ -1,6 +1,6 @@
 @namespace Soenneker.Quark
 
-@{ var selected = SelectionMembership.ForRepeatedLookup(Value); }
+@{ var selected = SelectionMembership.ForRender(Value, ref _selectionIndex); }
 <div class="relative" @onkeydown="HandleKey">
 
     <button @ref="_trigger" type="button" aria-expanded="@(Open ? "true" : "false")" @onclick="() => Open = !Open">@(Value.Count == 0 ? Label : SelectedLabels(selected))</button>
@@ -13,6 +13,8 @@
 </div>
 
 @code {
+    private HashSet<string>? _selectionIndex;
+
     [Parameter] public string Label { get; set; } = "Select";
     [Parameter] public bool Multiple { get; set; }
     [Parameter] public IReadOnlyList<TreeSelectNode> Nodes { get; set; } = [];

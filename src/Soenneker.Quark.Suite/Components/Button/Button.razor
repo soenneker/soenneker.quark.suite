@@ -92,8 +92,8 @@ else
         base.BuildDefaultClasses(ref cls);
         var effectiveSize = ButtonSize ?? ButtonGroup?.ButtonSize;
         var isLink = RenderAsLink;
-        var isDisabled = Disabled || Loading || TriggerContext?.ParentDisabled == true || DialogCloseContext?.Disabled == true ||
-            HasDisabledAttribute(Attributes) || HasDisabledAttribute(AdditionalAttributes) || HasDisabledAttribute(SlotAttributeOverrides);
+        var isDisabled = isLink && (Disabled || Loading || TriggerContext?.ParentDisabled == true || DialogCloseContext?.Disabled == true ||
+            HasDisabledAttribute(Attributes) || HasDisabledAttribute(AdditionalAttributes) || HasDisabledAttribute(SlotAttributeOverrides));
         AppendClass(ref cls, "group/button bg-clip-padding focus-visible:ring-3 active:not-aria-[haspopup]:translate-y-px");
         AppendClass(ref cls, GetButtonFocusClass(Variant));
         AppendClass(ref cls, "aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40");
@@ -122,7 +122,7 @@ else
 
         if (!InputGroupButton && effectiveSize is not null)
             AppendClass(ref cls, GetButtonSizeClass(effectiveSize));
-        if (isLink && isDisabled)
+        if (isDisabled)
             AppendClass(ref cls, "pointer-events-none opacity-50");
     }
 
@@ -348,11 +348,10 @@ else
         attributes.Remove("onkeyup");
 
         var isLink = RenderAsLink;
-        var isDisabled = Disabled || Loading || TriggerContext?.ParentDisabled == true || DialogCloseContext?.Disabled == true || HasDisabledAttribute(attributes);
+        var isDisabled = Disabled || Loading || TriggerContext?.ParentDisabled == true || DialogCloseContext?.Disabled == true ||
+            (attributes.TryGetValue("disabled", out var disabledValue) && disabledValue is not null and not false);
 
         attributes["data-variant"] = Variant?.Value ?? ButtonVariant.Default.Value;
-
-        var effectiveSize = ButtonSize ?? ButtonGroup?.ButtonSize;
 
         if (isLink)
         {

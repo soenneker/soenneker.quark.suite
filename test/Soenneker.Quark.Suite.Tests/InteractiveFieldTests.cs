@@ -10,6 +10,46 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public void List_box_rebuilds_membership_after_in_place_selection_changes()
+    {
+        var options = Enumerable.Range(0, 12).Select(i => new SelectOption(i.ToString(), $"Option {i}")).ToArray();
+        var selected = options.Take(10).Select(o => o.Value).ToArray();
+        var cut = Render<ListBox>(p => p.Add(c => c.Label, "Options").Add(c => c.Multiple, true)
+            .Add(c => c.Options, options).Add(c => c.Value, selected));
+        cut.Find("option[value='0']").HasAttribute("selected").Should().BeTrue();
+
+        selected[0] = "11";
+        cut.Render(p => p.Add(c => c.Value, selected));
+        cut.Find("option[value='0']").HasAttribute("selected").Should().BeFalse();
+        cut.Find("option[value='11']").HasAttribute("selected").Should().BeTrue();
+
+        cut.Render(p => p.Add(c => c.Value, new[] { "1" }));
+        cut.FindAll("option[selected]").Count.Should().Be(1);
+    }
+
+    [Test]
+    public void Data_table_observes_replaced_rows_columns_and_preferences_in_the_same_arrays()
+    {
+        string[] rows = ["before", "second"];
+        DataTableColumn<string>[] columns = [new() { Key = "name", Title = "Name", Value = row => row }];
+        DataTableColumnState[] preferences = [new("name", Width: 240)];
+        var state = new QuarkViewState { Columns = preferences };
+        var data = new DataTableData<string> { Items = rows, Columns = columns, RowKey = row => row };
+        var cut = Render<DataTable>(p => p.Add(c => c.Data, data).Add(c => c.State, state));
+        cut.Find("tbody").TextContent.Should().Contain("before");
+
+        rows[0] = "after";
+        columns[0] = new() { Key = "name", Title = "Updated", Value = row => "new-" + row };
+        cut.Render(p => p.Add(c => c.Data, data).Add(c => c.State, state));
+        cut.Find("tbody").TextContent.Should().Contain("new-after").And.NotContain("before");
+        cut.Find("th[scope='col']").TextContent.Should().Contain("Updated");
+
+        preferences[0] = new("name", Width: 345, Pin: DataTableColumnPin.Start);
+        cut.Render(p => p.Add(c => c.Data, data).Add(c => c.State, state));
+        cut.Find("th[scope='col']").GetAttribute("style").Should().Contain("345px").And.Contain("position:sticky");
+    }
+
+    [Test]
     public async Task Interactive_fields_transfer_only_highlighted_options()
     {
         IReadOnlyList<string> selected = ["b"];

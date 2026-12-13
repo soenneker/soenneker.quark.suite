@@ -40,7 +40,7 @@
                 <div class="mt-4 flex items-center gap-2">
                     <svg aria-hidden="true" class="size-4 shrink-0 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" /></svg>
                     <div class="inline-flex min-w-0 flex-wrap items-center rounded-lg bg-muted p-1" role="group" aria-label="Meeting duration">
-                    @foreach (var duration in BookingDurations.Append(BookingDuration).Distinct().OrderBy(value => value))
+                    @foreach (var duration in DurationOptions())
                     {
                         <button type="button" class="shrink-0 rounded-md px-1.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
                                 aria-pressed="@(duration == BookingDuration ? "true" : "false")" @onclick="() => SelectDuration(duration)">
@@ -71,7 +71,7 @@
                 @{
                     var today = LocalToday;
                     var calendarStart = SchedulerDates.WeekStart(CalendarMonth, Text.Culture.DateTimeFormat.FirstDayOfWeek);
-                    if (!BookingMode && Events.Count >= 128) PrepareCalendarEvents(calendarStart);
+                    if (!BookingMode && Events.Count > 0) PrepareCalendarEvents(calendarStart);
                 }
                 @for (int header = 0; header < 7; header++)
                 {
@@ -81,7 +81,7 @@
                 {
                     var day = calendarStart.AddDays(offset);
                     @if (BookingMode && day.Month != CalendarMonth.Month) { <span></span> continue; }
-                    <button type="button" disabled="@(BookingMode && (day < today || !AvailableStarts(day, bookingIndex).Any()))" class="@CalendarDayClass(day, today) disabled:bg-transparent disabled:text-muted-foreground" aria-label="@day.ToString("D", Text.Culture)" aria-pressed="@(day == Date ? "true" : "false")" aria-current="@(day == today ? "date" : null)" @onclick="() => SelectDate(day)">
+                    <button type="button" disabled="@(BookingMode && (day < today || !FindAvailableStarts(day, bookingIndex)))" class="@CalendarDayClass(day, today)" aria-label="@day.ToString("D", Text.Culture)" aria-pressed="@(day == Date ? "true" : "false")" aria-current="@(day == today ? "date" : null)" @onclick="() => SelectDate(day)">
                         @day.Day
                         @if (!BookingMode && DayEvents(day).Length != 0) { <span class="absolute bottom-1 size-1 rounded-full bg-current" aria-hidden="true"></span> }
                     </button>
@@ -98,7 +98,9 @@
             <section class="flex min-w-0 flex-col items-stretch gap-3 p-4 lg:p-5" aria-label="Available times">
                 <strong class="flex min-h-9 items-center text-base font-semibold" aria-live="polite">@Date.ToString("ddd, MMM d", Text.Culture)</strong>
                 @{
-                    var available = AvailableStarts(Date, bookingIndex).ToList();
+                    var available = _availableStarts ??= new(FullDayBooking ? 96 : 32);
+                    available.Clear();
+                    FindAvailableStarts(Date, bookingIndex, available);
                     var anchorTime = TimeZoneInfo.ConvertTime(SelectedStart ?? DateTimeOffset.UtcNow, TimeZone).TimeOfDay;
                     DateTimeOffset? anchor = FullDayBooking && available.Count > 0
                         ? available.MinBy(start => (TimeZoneInfo.ConvertTime(start, TimeZone).TimeOfDay - anchorTime).Duration())
@@ -259,10 +261,13 @@
     private string PeriodLabel => View == SchedulerView.Month ? Date.ToString("Y", Text.Culture)
         : View == SchedulerView.Week ? $"{WeekStart.ToString("m", Text.Culture)} – {WeekStart.AddDays(6).ToString("m", Text.Culture)}"
         : Date.ToString("D", Text.Culture);
-    private string CalendarDayClass(DateOnly day, DateOnly today) => "relative flex h-9 items-center justify-center rounded-md text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +
-        (day == Date ? "bg-primary font-semibold text-primary-foreground shadow-sm" :
-            day == today ? "bg-accent font-semibold text-accent-foreground hover:bg-muted" :
-            day.Month != CalendarMonth.Month ? "text-muted-foreground hover:bg-muted" : "bg-muted/40 hover:bg-muted");
+    private const string CalendarDayBase = "relative flex h-9 items-center justify-center rounded-md text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ";
+    private const string CalendarDayDisabled = " disabled:bg-transparent disabled:text-muted-foreground";
+    private string CalendarDayClass(DateOnly day, DateOnly today) =>
+        day == Date ? CalendarDayBase + "bg-primary font-semibold text-primary-foreground shadow-sm" + CalendarDayDisabled :
+        day == today ? CalendarDayBase + "bg-accent font-semibold text-accent-foreground hover:bg-muted" + CalendarDayDisabled :
+        day.Month != CalendarMonth.Month ? CalendarDayBase + "text-muted-foreground hover:bg-muted" + CalendarDayDisabled :
+        CalendarDayBase + "bg-muted/40 hover:bg-muted" + CalendarDayDisabled;
     private void BrowseMonth(int direction) => _calendarMonth = CalendarMonth.AddMonths(direction);
     private async Task SelectDate(DateOnly day) { Date = day; _calendarMonth = null; await DateChanged.InvokeAsync(day); }
     private ElementReference _interactionRoot;
@@ -349,6 +354,18 @@
     [Parameter] public EventCallback<TimeSpan> BookingDurationChanged { get; set; }
     private static readonly TimeSpan[] BookingDurations = [TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(45), TimeSpan.FromHours(1)];
 
+    private TimeSpan[] DurationOptions()
+    {
+        int index = Array.BinarySearch(BookingDurations, BookingDuration);
+        if (index >= 0) return BookingDurations;
+        index = ~index;
+        var options = new TimeSpan[BookingDurations.Length + 1];
+        Array.Copy(BookingDurations, options, index);
+        options[index] = BookingDuration;
+        Array.Copy(BookingDurations, index, options, index + 1, BookingDurations.Length - index);
+        return options;
+    }
+
     private async Task SelectDuration(TimeSpan duration)
     {
         if (duration == BookingDuration) return;
@@ -359,7 +376,7 @@
     [Parameter] public DateTimeOffset? SelectedStart { get; set; }
     private async Task SelectBookingSlot(DateTimeOffset start)
     {
-        if (_busy || !SlotSelected.HasDelegate || !AvailableStarts(Date).Contains(start)) return;
+        if (_busy || !SlotSelected.HasDelegate || !FindAvailableStarts(Date, null, requested: start)) return;
         _busy = true;
         _error = null;
         try
@@ -377,18 +394,25 @@
         }
     }
 
-    private IEnumerable<DateTimeOffset> AvailableStarts(DateOnly day, SchedulerBookingIndex? index = null)
+    private List<DateTimeOffset>? _availableStarts;
+
+    // Calendar cells only need the first match. The selected day collects every
+    // match and a click revalidates the requested instant against current events.
+    private bool FindAvailableStarts(DateOnly day, SchedulerBookingIndex? index, List<DateTimeOffset>? results = null, DateTimeOffset? requested = null)
     {
         var now = DateTimeOffset.UtcNow;
         int first = FullDayBooking ? 0 : 9 * 60;
         int last = FullDayBooking ? 24 * 60 : 17 * 60;
-        for (int minute = first; minute < last && minute + BookingDuration.TotalMinutes <= last; minute += 15)
+        var midnight = day.ToDateTime(TimeOnly.MinValue);
+        double duration = BookingDuration.TotalMinutes;
+        for (int minute = first; minute < last && minute + duration <= last; minute += 15)
         {
-            var local = day.ToDateTime(TimeOnly.MinValue).AddMinutes(minute);
-            if (SchedulerDates.ToInstant(local, TimeZone) is { } start && start > now &&
-                !HasBookingConflict(start, index))
-                yield return start;
+            if (SchedulerDates.ToInstant(midnight.AddMinutes(minute), TimeZone) is not { } start || start <= now ||
+                (requested.HasValue && requested.Value != start) || HasBookingConflict(start, index)) continue;
+            if (results is null) return true;
+            results.Add(start);
         }
+        return results is { Count: > 0 };
     }
 
     private SchedulerBookingIndex? _bookingIndex;
@@ -472,7 +496,7 @@
         if (_preparedCalendarStart == first) return;
 
         // Use local midnight instants so short and long DST days retain their actual bounds.
-        var bounds = new DateTimeOffset[43];
+        Span<DateTimeOffset> bounds = stackalloc DateTimeOffset[43];
         for (int i = 0; i < bounds.Length; i++) bounds[i] = StartInstant(first.AddDays(i));
         Span<int> counts = stackalloc int[42];
         counts.Clear();
@@ -494,7 +518,9 @@
             _dayEvents[first.AddDays(i)] = buckets[i];
         }
         counts.Clear();
-        IEnumerable<SchedulerEvent> entries = ordered ? Events : Events.Where(e => e.Intersects(bounds[0], bounds[^1])).OrderBy(e => e.Start);
+        var calendarStart = bounds[0];
+        var calendarEnd = bounds[^1];
+        IEnumerable<SchedulerEvent> entries = ordered ? Events : Events.Where(e => e.Intersects(calendarStart, calendarEnd)).OrderBy(e => e.Start);
         foreach (var entry in entries)
         {
             if (ordered && !entry.Intersects(bounds[0], bounds[^1])) continue;
@@ -504,9 +530,9 @@
         }
         _preparedCalendarStart = first;
     }
-    private static int FirstCalendarDay(DateTimeOffset[] bounds, DateTimeOffset start)
+    private static int FirstCalendarDay(ReadOnlySpan<DateTimeOffset> bounds, DateTimeOffset start)
     {
-        int index = Array.BinarySearch(bounds, start);
+        int index = bounds.BinarySearch(start);
         return index >= 0 ? index : Math.Max(0, ~index - 1);
     }
     private SchedulerEvent[] DayEvents(DateOnly day)

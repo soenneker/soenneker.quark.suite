@@ -69,13 +69,14 @@
     private static readonly int[] PageSizes = [10, 25, 50, 100];
     private DataTable? _table;
     private bool UseVirtualRows => Virtualize && DetailTemplate is null && ParentKey is null;
-    private int RenderedColumnCount => Math.Max(1, VisibleColumns().Count + (SelectionEnabled ? 1 : 0) + (DetailTemplate is null ? 0 : 1));
+    private int RenderedColumnCount => Math.Max(1, _visibleColumns.Count + (SelectionEnabled ? 1 : 0) + (DetailTemplate is null ? 0 : 1));
     private QuarkAttributeDictionary _viewAttributes;
+    private string? _viewClass;
     private Dictionary<string, object> ViewAttributes()
     {
         var result = _viewAttributes.Create(RootAttributes, 2);
         result["data-slot"] = "datatable-data";
-        PrependClassAttribute(result, "space-y-3");
+        PrependClassAttribute(result, "space-y-3", ref _viewClass);
         return result;
     }
     private IReadOnlyList<string> VisibleRowKeys() { _ = PageItems(); return _pageKeys; }
@@ -86,8 +87,10 @@
             ? _table.IsRowSelected(key)
             : SelectedKeys.Contains(key);
 
-    private RenderFragment<int> VirtualRow => index => RowCells(PageItems()[index], VisibleRowKeys()[index]);
-    private RenderFragment Headers => @<text>
+    private RenderFragment<int>? _virtualRow;
+    private RenderFragment<int> VirtualRow => _virtualRow ??= index => RowCells(PageItems()[index], VisibleRowKeys()[index]);
+    private RenderFragment? _headers;
+    private RenderFragment Headers => _headers ??= @<text>
             <thead><tr class="border-b">
                 @if (SelectionEnabled)
                 {
@@ -104,32 +107,34 @@
                     <th style="width:40px"><input type="checkbox" aria-label="@Text["SelectAll"]" data-mixed="@(anySelected && !allSelected ? "true" : "false")" checked="@allSelected" @onchange="SelectPage" /></th>
                 }
                 @if (DetailTemplate is not null) { <th style="width:40px"><span class="sr-only">@Text["Details"]</span></th> }
-                @foreach (var preference in VisibleColumns())
+                @foreach (var visible in _visibleColumns)
                 {
-                    var column = _columnMap[preference.Key];
+                    var column = visible.Column;
+                    var preference = visible.Preference;
                     var sort = FindSort(column.Key);
-                    <th @key="column.Key" scope="col" class="relative bg-background p-2 text-start" style="@ColumnStyle(preference)" aria-sort="@(sort is null ? "none" : sort.Descending ? "descending" : "ascending")">
-                        @if (column.Sortable) { <button type="button" @onclick="e => Sort(column.Key, e.ShiftKey)">@column.Title @(sort is null ? "" : sort.Descending ? "↓" : "↑")</button> }
+                    <th @key="column.Key" scope="col" class="relative bg-background p-2 text-start" style="@visible.Style" aria-sort="@(sort is null ? "none" : sort.Descending ? "descending" : "ascending")">
+                        @if (visible.Sort is { } onSort) { <button type="button" @onclick="onSort">@column.Title @(sort is null ? "" : sort.Descending ? "↓" : "↑")</button> }
                         else { @column.Title }
                         <button type="button" role="separator" aria-orientation="vertical" aria-valuemin="64" aria-valuemax="1200" aria-valuenow="@preference.Width" aria-label="@(column.Title + " " + Text["Width"])" data-column-resize="@column.Key" class="absolute end-0 top-0 h-full w-2 cursor-col-resize" style="touch-action:none"></button>
                     </th>
                 }
             </tr></thead>
     </text>;
-    private RenderFragment Rows => @<text>
+    private RenderFragment? _rows;
+    private RenderFragment Rows => _rows ??= @<text>
         @Headers
             <tbody>
                 @{ var page = PageItems(); }
                 @for (int index = 0; index < page.Count; index++)
                 {
-                    var item = page[index];
-                    var key = _pageKeys[index];
                     @if (DetailTemplate is not null)
                     {
+                        var item = page[index];
+                        var key = _pageKeys[index];
                         var expanded = IsDetailExpanded(key);
                         <ExpandableTr @key="key" Key="@key" Expanded="@expanded" ExpandedChanged="value => SetDetailExpanded(key, value)"
                                       Colspan="@RenderedColumnCount" RenderDetailOnFirstExpand="true"
-                                      aria-level="@(ParentKey is null ? null : (int?)(_depth[key] + 1))"
+                                      aria-level="@(ParentKey is null ? null : (int?)(Depths[key] + 1))"
                                       aria-expanded="@(ParentKey is null ? (expanded ? "true" : "false") : Expansion(key))"
                                       aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)"
                                       @onclick="@(Owner.ExpandOnRowClick ? EventCallback.Factory.Create<MouseEventArgs>(this, () => SetDetailExpanded(key, !expanded)) : default)">
@@ -139,17 +144,39 @@
                     }
                     else
                     {
-                        <tr @key="key" aria-level="@(ParentKey is null ? null : (int?)(_depth[key] + 1))" aria-expanded="@Expansion(key)" class="border-b" aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)">
-                            @RowCells(item, key)
+                        var key = _pageKeys[index];
+                        <tr @key="key" aria-level="@(ParentKey is null ? null : (int?)(Depths[key] + 1))" aria-expanded="@Expansion(key)" class="border-b" aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)">
+                            @RowCells(page[index], key, index)
                         </tr>
                     }
                 }
-                @if (page.Count == 0) { <tr><td colspan="@(Math.Max(1, VisibleColumns().Count + (SelectionEnabled ? 1 : 0) + (DetailTemplate is not null ? 1 : 0)))" class="p-4 text-center">@Text["NoResults"]</td></tr> }
+                @if (page.Count == 0) { <tr><td colspan="@(Math.Max(1, _visibleColumns.Count + (SelectionEnabled ? 1 : 0) + (DetailTemplate is not null ? 1 : 0)))" class="p-4 text-center">@Text["NoResults"]</td></tr> }
             </tbody>
     </text>;
 
-    private RenderFragment RowCells(TItem item, string key) => @<text>
-                        @if (SelectionEnabled) { <td class="p-2"><input @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="checkbox" aria-label="@(Text["Select"] + " " + key)" checked="@IsSelected(key)" @onchange="e => SelectRow(key, e.Value is true)" /></td> }
+    private (string Key, string Prefix, string Label, Func<ChangeEventArgs, Task> Change)[]? _rowSelection;
+
+    private (string Label, Func<ChangeEventArgs, Task> Change) RowSelection(string key, int index)
+    {
+        string prefix = Text["Select"];
+        // Only plain paginated rows have stable slots. Avoid indexing the full virtual collection.
+        if (index < 0) return (prefix + " " + key, CreateSelectionHandler(key));
+        if (_rowSelection?.Length != _pageKeys.Count)
+            _rowSelection = new (string, string, string, Func<ChangeEventArgs, Task>)[_pageKeys.Count];
+        ref var entry = ref _rowSelection[index];
+        if (entry.Key != key || entry.Prefix != prefix)
+            entry = (key, prefix, prefix + " " + key, CreateSelectionHandler(key));
+        return (entry.Label, entry.Change);
+    }
+
+    private Func<ChangeEventArgs, Task> CreateSelectionHandler(string key) => e => SelectRow(key, e.Value is true);
+
+    private RenderFragment RowCells(TItem item, string key, int index = -1) => @<text>
+                        @if (SelectionEnabled)
+                        {
+                            var selection = RowSelection(key, index);
+                            <td class="p-2"><input @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="checkbox" aria-label="@selection.Label" checked="@IsSelected(key)" @onchange="selection.Change" /></td>
+                        }
                         @if (DetailTemplate is not null)
                         {
                             <td @onclick:stopPropagation="true">
@@ -159,16 +186,16 @@
                                 </ExpandableTrTrigger>
                             </td>
                         }
-                        @foreach (var preference in VisibleColumns())
+                        @foreach (var visible in _visibleColumns)
                         {
-                            var column = _columnMap[preference.Key];
-                            <td @key="column.Key" class="bg-background p-2 align-top" style="@ColumnStyle(preference)">
-                                @if (ParentKey is not null && preference == VisibleColumns()[0])
+                            var column = visible.Column;
+                            <td @key="column.Key" class="bg-background p-2 align-top" style="@visible.Style">
+                                @if (ParentKey is not null && ReferenceEquals(column, _visibleColumns[0].Column))
                                 {
-                                    <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" @ref="_rowButtons[key]" type="button" style="@($"margin-inline-start:{_depth[key]}rem")"
+                                    <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" @ref="RowButtons[key]" type="button" style="@($"margin-inline-start:{Depths[key]}rem")"
                                             aria-label="@key" aria-expanded="@Expansion(key)"
                                             @onkeydown="e => Navigate(key, e.Key)" @onclick="() => ToggleBranch(key)">
-                                        @(_branches.Contains(key) ? (State.ExpandedRowKeys.Contains(key) ? "▾" : "▸") : "•")
+                                        @(Branches.Contains(key) ? (State.ExpandedRowKeys.Contains(key) ? "▾" : "▸") : "•")
                                     </button>
                                 }
                                 @if (_editing is not null && _editingKey == key && _editing.ColumnKey == column.Key)
@@ -182,7 +209,11 @@
                                 else
                                 {
                                     @if (column.Template is not null) { @column.Template(item) } else { @Convert.ToString(column.Value(item), Text.Culture) }
-                                    @if (column.Editable && SaveEdit is not null) { <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="button" class="ms-2 underline" aria-label="@(Text["Edit"] + " " + column.Title)" @onclick="() => BeginEdit(item, column)">@Text["Edit"]</button> }
+                                    @if (column.Editable && SaveEdit is not null)
+                                    {
+                                        var editableColumn = column;
+                                        <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" type="button" class="ms-2 underline" aria-label="@(Text["Edit"] + " " + column.Title)" @onclick="() => BeginEdit(item, editableColumn)">@Text["Edit"]</button>
+                                    }
                                 }
                             </td>
                         }
@@ -232,8 +263,8 @@
     private CancellationTokenSource? _searchCancellation;
     private readonly Dictionary<string, DataTableColumn<TItem>> _columnMap = new();
     private IReadOnlyList<FilterField> _fields = [];
-    private readonly Dictionary<string, string> _columnStyles = new();
-    private readonly List<DataTableColumnState> _preferences = [], _visibleColumns = [];
+    private readonly List<DataTableColumnState> _preferences = [];
+    private readonly List<(DataTableColumnState Preference, DataTableColumn<TItem> Column, string Style, Func<MouseEventArgs, Task>? Sort)> _visibleColumns = [];
     private IReadOnlyList<TItem>? _pageItems;
     private QuarkViewState? _loadedState;
     private Func<DataTableRequest, CancellationToken, ValueTask<DataTableResult<TItem>>>? _loadedProvider;
@@ -248,13 +279,15 @@
     private int _page;
     private string? _dragColumn, _editingKey;
     private DataTableEditContext<TItem>? _editing;
-    private readonly HashSet<string> _expanded = [];
+    private HashSet<string>? _expanded;
     private readonly CancellationTokenSource _lifetime = new();
+    private HashSet<string>? _localKeys;
     private List<TItem> _filtered = [];
     private int PageCount => Math.Max(1, (int)(((long)(LoadData is null ? _filtered.Count : _remoteCount) + PageSize - 1) / PageSize));
     private int PageSize => Math.Clamp(State.PageSize, 1, 10000);
     protected override async Task OnParametersSetAsync()
     {
+        if (!SelectionEnabled || UseVirtualRows || DetailTemplate is not null) _rowSelection = null;
         bool modeChanged = UseVirtualRows != _preparedVirtualRows;
         bool providerChanged = LoadData != _loadedProvider;
         if (!ReferenceEquals(State, _loadedState) || modeChanged || providerChanged)
@@ -262,7 +295,7 @@
             _page = 0;
             _pageItems = null;
         }
-        bool cached = !modeChanged && !providerChanged && ParentKey is null && _depth.Count == 0 && DataVersion.HasValue && DataVersion == _preparedVersion && ReferenceEquals(Items, _preparedItems) &&
+        bool cached = !modeChanged && !providerChanged && ParentKey is null && _depth is not { Count: > 0 } && DataVersion.HasValue && DataVersion == _preparedVersion && ReferenceEquals(Items, _preparedItems) &&
             ReferenceEquals(Columns, _preparedColumns) && RowKey == _preparedRowKey && SameQuery(State, _preparedState);
         _preparedVirtualRows = UseVirtualRows;
         if (providerChanged)
@@ -321,9 +354,38 @@
     private IReadOnlyList<FilterField> FilterFields() => _fields;
     private static bool SameQuery(QuarkViewState state, QuarkViewState? previous) => previous is not null && state.Search == previous.Search &&
         ReferenceEquals(state.Filters, previous.Filters) && state.Sorts.SequenceEqual(previous.Sorts) && state.PageSize == previous.PageSize;
-    private void Prepare(bool prepareData = true)
+    // Columns are immutable, but the caller can replace or reorder entries in the same list.
+    private bool SameColumns()
     {
-        if (prepareData)
+        if (Columns.Count != _fields.Count || Columns.Count != _columnMap.Count) return false;
+        for (int i = 0; i < Columns.Count; i++)
+        {
+            var column = Columns[i];
+            if (_fields[i].Key != column.Key || !_columnMap.TryGetValue(column.Key, out var previous) ||
+                !ReferenceEquals(previous, column)) return false;
+        }
+        return true;
+    }
+
+    private bool SamePreferences()
+    {
+        if (State.Columns.Count != 0)
+            return State.Columns.Count == _preferences.Count && State.Columns.SequenceEqual(_preferences);
+
+        if (_preferences.Count != Columns.Count) return false;
+        for (int i = 0; i < Columns.Count; i++)
+        {
+            var preference = _preferences[i];
+            var column = Columns[i];
+            if (preference.Key != column.Key || !preference.Visible || preference.Pin != DataTableColumnPin.None ||
+                preference.Width != Math.Clamp(column.Width, 64, 1200)) return false;
+        }
+        return true;
+    }
+
+    private void PrepareColumns(bool columnsChanged)
+    {
+        if (columnsChanged)
         {
             _columnMap.Clear();
             _columnMap.EnsureCapacity(Columns.Count);
@@ -341,25 +403,43 @@
         // Preserve user order within each pin group without allocating a sort buffer.
         _visibleColumns.Clear();
         _visibleColumns.EnsureCapacity(_preferences.Count);
-        foreach (var column in _preferences)
-            if (column.Visible && column.Pin == DataTableColumnPin.Start) _visibleColumns.Add(column);
-        foreach (var column in _preferences)
-            if (column.Visible && column.Pin is not (DataTableColumnPin.Start or DataTableColumnPin.End)) _visibleColumns.Add(column);
+        _columnWidth = 0;
         int startOffset = 0, endOffset = 0;
         foreach (var column in _preferences)
         {
-            if (!column.Visible || column.Pin != DataTableColumnPin.End) continue;
-            _visibleColumns.Add(column);
-            endOffset = checked(endOffset + column.Width);
+            if (!column.Visible) continue;
+            if (column.Pin == DataTableColumnPin.Start)
+            {
+                AddVisibleColumn(column, startOffset);
+                startOffset = checked(startOffset + column.Width);
+            }
+            else if (column.Pin == DataTableColumnPin.End)
+                endOffset = checked(endOffset + column.Width);
         }
-        _columnStyles.Clear();
-        _columnStyles.EnsureCapacity(_visibleColumns.Count);
-        foreach (var column in _visibleColumns)
+        foreach (var column in _preferences)
+            if (column.Visible && column.Pin is not (DataTableColumnPin.Start or DataTableColumnPin.End)) AddVisibleColumn(column, 0);
+        foreach (var column in _preferences)
         {
-            if (column.Pin == DataTableColumnPin.End) endOffset -= column.Width;
-            _columnStyles[column.Key] = ComputeColumnStyle(column, column.Pin == DataTableColumnPin.Start ? startOffset : endOffset);
-            if (column.Pin == DataTableColumnPin.Start) startOffset += column.Width;
+            if (!column.Visible || column.Pin != DataTableColumnPin.End) continue;
+            endOffset -= column.Width;
+            AddVisibleColumn(column, endOffset);
         }
+    }
+
+    private void AddVisibleColumn(DataTableColumnState preference, int offset)
+    {
+        var column = _columnMap[preference.Key];
+        _columnWidth = checked(_columnWidth + preference.Width);
+        Func<MouseEventArgs, Task>? sort = column.Sortable ? e => Sort(column.Key, e.ShiftKey) : null;
+        _visibleColumns.Add((preference, column, ComputeColumnStyle(preference, offset), sort));
+    }
+
+    private void Prepare(bool prepareData = true)
+    {
+        bool columnsChanged = !SameColumns();
+        prepareData |= columnsChanged;
+        if (columnsChanged || !SamePreferences())
+            PrepareColumns(columnsChanged);
         if (!prepareData)
         {
             if (_pageItems is null)
@@ -370,10 +450,13 @@
         _pageItems = null;
         if (ParentKey is not null && LoadData is not null) throw new ArgumentException("ParentKey requires a local record collection.");
         if (RowKey is null) throw new ArgumentException("RowKey is required.");
-        if (LoadData is not null) { _filtered = _remoteItems; Owner.UpdateDataStatus(_remoteCount, _page, PageSize, VisibleRowKeys()); return; }
-        var rowKeys = new HashSet<string>(Items.Count, StringComparer.Ordinal);
-        foreach (var item in Items)
-            if (RowKey(item) is not { } key || !rowKeys.Add(key)) throw new ArgumentException("Row keys must be non-null and unique.");
+        if (LoadData is not null) { _localKeys = null; _filtered = _remoteItems; Owner.UpdateDataStatus(_remoteCount, _page, PageSize, VisibleRowKeys()); return; }
+        var rowKeys = _localKeys ??= new(StringComparer.Ordinal);
+        if (rowKeys.Count > 0) rowKeys.Clear();
+        if (rowKeys.EnsureCapacity(Items.Count) > Math.Max(4096L, Items.Count * 4L))
+            _localKeys = rowKeys = new(Items.Count, StringComparer.Ordinal);
+        for (int i = 0; i < Items.Count; i++)
+            if (RowKey(Items[i]) is not { } key || !rowKeys.Add(key)) throw new ArgumentException("Row keys must be non-null and unique.");
 
         IEnumerable<TItem> query = Items;
         if (State.Filters.Rules.Count != 0 || State.Filters.Groups.Count != 0)
@@ -396,15 +479,29 @@
             ordered = ordered is null ? sort.Descending ? query.OrderByDescending(column.Value, ValueComparer) : query.OrderBy(column.Value, ValueComparer)
                 : sort.Descending ? ordered.ThenByDescending(column.Value, ValueComparer) : ordered.ThenBy(column.Value, ValueComparer);
         }
-        _filtered = (ordered ?? query).ToList();
-        _depth.Clear();
+        if (ordered is null && ReferenceEquals(query, Items) && ParentKey is null)
+        {
+            // Keep a snapshot for paging, without mutating the remote provider's buffer.
+            if (ReferenceEquals(_filtered, _remoteItems) || _filtered.Capacity > Math.Max(1024L, Items.Count * 4L))
+                _filtered = new(Items.Count);
+            _filtered.Clear();
+            _filtered.AddRange(Items);
+        }
+        else
+            _filtered = (ordered ?? query).ToList();
+        _depth?.Clear();
         if (ParentKey is not null) _filtered = Flatten(_filtered, rowKeys);
+        // Release generated keys between preparations, including when DataVersion is stable.
+        rowKeys.Clear();
         _page = Math.Clamp(_page, 0, PageCount - 1); Owner.UpdateDataStatus(_filtered.Count, _page, PageSize, VisibleRowKeys());
     }
     [Parameter] public Func<TItem, string?>? ParentKey { get; set; }
-    private readonly Dictionary<string, int> _depth = [];
-    private readonly HashSet<string> _branches = [];
-    private readonly Dictionary<string, ElementReference> _rowButtons = [];
+    private Dictionary<string, int>? _depth;
+    private Dictionary<string, int> Depths => _depth ??= [];
+    private HashSet<string>? _branches;
+    private HashSet<string> Branches => _branches ??= [];
+    private Dictionary<string, ElementReference>? _rowButtons;
+    private Dictionary<string, ElementReference> RowButtons => _rowButtons ??= [];
 
     private List<TItem> Flatten(List<TItem> rows, HashSet<string> keys)
     {
@@ -417,9 +514,12 @@
         var children = rows.ToLookup(ParentKey!);
         var expanded = State.ExpandedRowKeys.Count == 0 ? null : State.ExpandedRowKeys.ToHashSet();
         var visible = new List<TItem>();
-        _branches.Clear();
-        foreach (string key in _rowButtons.Keys)
-            if (!keys.Contains(key)) _rowButtons.Remove(key);
+        Branches.Clear();
+        if (_rowButtons is not null)
+        {
+            foreach (string key in _rowButtons.Keys)
+                if (!keys.Contains(key)) _rowButtons.Remove(key);
+        }
         var pending = new Stack<(TItem Item, int Depth)>();
         // A matching child whose parent was filtered out becomes a visible root.
         for (int i = rows.Count - 1; i >= 0; i--)
@@ -427,10 +527,10 @@
         while (pending.TryPop(out var entry))
         {
             var key = RowKey(entry.Item);
-            _depth.Add(key, entry.Depth);
+            Depths.Add(key, entry.Depth);
             visible.Add(entry.Item);
             if (!children.Contains(key)) continue;
-            _branches.Add(key);
+            Branches.Add(key);
             if (expanded?.Contains(key) == true)
             {
                 var group = children[key];
@@ -446,12 +546,12 @@
         return visible;
     }
 
-    private string? Expansion(string key) => ParentKey is null || !_branches.Contains(key) ? null :
+    private string? Expansion(string key) => ParentKey is null || !Branches.Contains(key) ? null :
         State.ExpandedRowKeys.Contains(key) ? "true" : "false";
 
     private async Task ToggleBranch(string key)
     {
-        if (!_branches.Contains(key)) return;
+        if (!Branches.Contains(key)) return;
         var keys = State.ExpandedRowKeys.ToHashSet();
         if (!keys.Remove(key)) keys.Add(key);
         State = State with { ExpandedRowKeys = keys.ToArray() };
@@ -485,7 +585,7 @@
             "End" => keys.LastOrDefault(),
             _ => null
         };
-        if (target is not null && _rowButtons.TryGetValue(target, out var button)) await button.FocusAsync();
+        if (target is not null && RowButtons.TryGetValue(target, out var button)) await button.FocusAsync();
     }
 
     private static readonly IComparer<object?> ValueComparer = Comparer<object?>.Create(Compare);
@@ -499,6 +599,7 @@
             return _pageItems = _remoteItems;
         }
 
+        if (_filtered.Count == 0) _rowSelection = null;
         IReadOnlyList<TItem> page = _filtered;
         if (!UseVirtualRows && _filtered.Count > PageSize)
         {
@@ -534,9 +635,21 @@
                 _preferences.Add(new DataTableColumnState(column.Key, Width: Math.Clamp(column.Width, 64, 1200)));
         }
     }
-    private List<DataTableColumnState> VisibleColumns() => _visibleColumns;
-    private string GridStyle => $"table-layout:fixed;width:{VisibleColumns().Sum(c => c.Width) + (SelectionEnabled ? 40 : 0) + (DetailTemplate is not null ? 40 : 0)}px";
-    private string ColumnStyle(DataTableColumnState p) => _columnStyles[p.Key];
+    private int _columnWidth, _gridWidth;
+    private string? _gridStyle;
+    private string GridStyle
+    {
+        get
+        {
+            int width = _columnWidth + (SelectionEnabled ? 40 : 0) + (DetailTemplate is not null ? 40 : 0);
+            if (_gridStyle is null || width != _gridWidth)
+            {
+                _gridWidth = width;
+                _gridStyle = $"table-layout:fixed;width:{width}px";
+            }
+            return _gridStyle;
+        }
+    }
     private string ComputeColumnStyle(DataTableColumnState p, int offset)
     {
         var style = $"width:{p.Width}px;min-width:{p.Width}px;max-width:{p.Width}px;overflow-wrap:anywhere;";
@@ -619,7 +732,7 @@
 
     private bool IsDetailExpanded(string key) => Owner.ExpandedRowKeyChanged.HasDelegate || Owner.ExpandedRowKey is not null
         ? string.Equals(Owner.ExpandedRowKey, key, StringComparison.Ordinal)
-        : _expanded.Contains(key);
+        : _expanded?.Contains(key) == true;
 
     private Task SetDetailExpanded(string key, bool expanded)
     {
@@ -627,9 +740,9 @@
             return Owner.ExpandedRowKeyChanged.InvokeAsync(expanded ? key : null);
 
         if (expanded)
-            _expanded.Add(key);
+            (_expanded ??= []).Add(key);
         else
-            _expanded.Remove(key);
+            _expanded?.Remove(key);
 
         return Task.CompletedTask;
     }

@@ -11,7 +11,7 @@
 
 @if (Data is not null)
 {
-    @if (Visible) { <CascadingValue Name="DataTable" Value="this">@Data.Render(this)</CascadingValue> }
+    @if (Visible) { <CascadingValue Name="DataTable" Value="this" ChildContent="@Data.Render(this)" /> }
 }
 else
 {
@@ -123,7 +123,8 @@ else
     [Parameter] public EventCallback<QuarkViewState> StateChanged { get; set; }
     [Parameter] public int SearchDebounceMilliseconds { get; set; } = 250;
     protected override bool AlwaysRender => Data is not null || base.AlwaysRender;
-    internal Dictionary<string, object> DataAttributes() => new(BuildAttributes());
+    // DataTableItems copies these buffered attributes before applying its own classes.
+    internal Dictionary<string, object> DataAttributes() => BuildAttributes();
     internal async Task AcceptViewState(QuarkViewState state) { State = state; await StateChanged.InvokeAsync(state); }
     internal Task AcceptDataSelection(IReadOnlyCollection<string> keys) => PublishSelection(keys.ToArray());
 

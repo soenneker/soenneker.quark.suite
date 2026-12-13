@@ -3854,10 +3854,12 @@ public abstract class Component : RenderComponent, IComponent
         {
             if (dictionary.ContainsKey("data-slot"))
                 return true;
+            if (dictionary.Comparer == StringComparer.OrdinalIgnoreCase)
+                return false;
 
-            foreach (var key in dictionary.Keys)
+            foreach (var pair in dictionary)
             {
-                if (key.Equals("data-slot", StringComparison.OrdinalIgnoreCase))
+                if (pair.Key.Equals("data-slot", StringComparison.OrdinalIgnoreCase))
                     return true;
             }
 

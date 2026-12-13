@@ -15,6 +15,23 @@ function rebuildHeights(state) {
         if (parent < state.tree.length) state.tree[parent] += state.tree[i + 1];
     }
 }
+function appendHeights(state, start) {
+    const keys = state.keys;
+    if (state.tree.length <= keys.length) {
+        const tree = new Float64Array(Math.max(keys.length + 1, Math.ceil(state.tree.length * 1.5)));
+        tree.set(state.tree);
+        state.tree = tree;
+    }
+    // Build each new Fenwick node from the disjoint ranges immediately to its left.
+    for (let i = start + 1; i <= keys.length; i++) {
+        const key = keys[i - 1];
+        state.indexes.set(key, i - 1);
+        let sum = state.heights.get(key) ?? state.estimate;
+        const boundary = i - (i & -i);
+        for (let child = i - 1; child > boundary; child -= child & -child) sum += state.tree[child];
+        state.tree[i] = sum;
+    }
+}
 function prefix(state, count) {
     let sum = 0;
     for (let i = count; i > 0; i -= i & -i) sum += state.tree[i];
@@ -36,7 +53,7 @@ function measure(state, key, height) {
     if (height === previous) return;
     if (height === state.estimate) state.heights.delete(key);
     else state.heights.set(key, height);
-    for (let i = index + 1; i < state.tree.length; i += i & -i) state.tree[i] += height - previous;
+    for (let i = index + 1; i <= state.keys.length; i += i & -i) state.tree[i] += height - previous;
 }
 
 function contentTop(element, state) {
@@ -48,17 +65,18 @@ function rememberAnchor(element, state) {
     if (!state.keys?.length) return;
     const offset = Math.max(0, state.scroller.scrollTop - contentTop(element, state));
     const index = indexAt(state, offset);
-    state.anchor = { key: state.keys[index], offset: offset - prefix(state, index) };
+    state.anchor ??= {};
+    state.anchor.key = state.keys[index];
+    state.anchor.offset = offset - prefix(state, index);
 }
 
 function schedule(element, state) {
-    if (!state.frame && !state.destroyed) state.frame = window.requestAnimationFrame(() => refresh(element, state));
+    if (!state.frame && !state.destroyed) state.frame = window.requestAnimationFrame(state.runRefresh ??= () => refresh(element, state));
 }
 
-function refresh(element, state) {
-    state.frame = 0;
-    if (state.destroyed) return;
-    const currentRows = new Set();
+function measureRows(element, state) {
+    state.rowsDirty = false;
+    const currentRows = state.nextRows ??= new Set();
     let requestedRow;
     for (const row of element.querySelectorAll(state.rowSelector)) {
         if (row.parentElement && row.parentElement !== element) continue;
@@ -69,8 +87,19 @@ function refresh(element, state) {
         if (!state.rows.has(row)) state.resize.observe(row);
     }
     for (const row of state.rows) if (!currentRows.has(row)) state.resize.unobserve(row);
+    state.nextRows = state.rows;
+    state.nextRows.clear();
     state.rows = currentRows;
+    return requestedRow;
+}
+
+function refresh(element, state) {
+    state.frame = 0;
+    if (state.destroyed) return;
+    // Pure scrolling changes the window, not the heights of its mounted rows.
+    const requestedRow = state.rowsDirty || state.scrollRequest ? measureRows(element, state) : null;
     const total = prefix(state, state.keys?.length ?? 0);
+
     if (state.hasAfter && total <= state.scroller.clientHeight + 100 && !state.loadingAfter && state.receiver && state.afterCursor !== (state.keys?.at(-1) ?? null)) {
         state.afterCursor = state.keys?.at(-1) ?? null;
         state.loadingAfter = true;
@@ -100,9 +129,9 @@ function refresh(element, state) {
         let start = Math.max(0, first - state.overscan);
         let end = Math.min(state.keys.length, last + state.overscan + 1);
         // Keep focused controls mounted while the user edits or drags an item.
-        const focused = element.contains(globalThis.document?.activeElement) ? globalThis.document.activeElement.closest(state.rowSelector) : null;
+        const focused = state.pinFocus && !state.scrollRequest && element.contains(globalThis.document?.activeElement) ? globalThis.document.activeElement.closest(state.rowSelector) : null;
         const focusIndex = focused ? (state.indexes.get(focused.getAttribute(state.keyAttribute)) ?? -1) : -1;
-        const pinned = !state.scrollRequest && focusIndex >= 0 && (focusIndex < start || focusIndex >= end) ? focusIndex : -1;
+        const pinned = state.pinFocus && !state.scrollRequest && focusIndex >= 0 && (focusIndex < start || focusIndex >= end) ? focusIndex : -1;
         if (state.dragging && state.range) {
             start = Math.min(start, state.range[0]);
             end = Math.min(state.keys.length, Math.max(end, state.range[1]));
@@ -110,25 +139,32 @@ function refresh(element, state) {
         state.range ??= [0, 0];
         state.range[0] = start;
         state.range[1] = end;
-        const args = [start, end - start, prefix(state, start), total - prefix(state, end), !state.follow];
-        if (state.pinFocus) {
-            const before = pinned < 0 ? 0 : pinned < start ? prefix(state, pinned) : prefix(state, pinned) - prefix(state, end);
-            const after = pinned < 0 ? 0 : pinned < start ? prefix(state, start) - prefix(state, pinned + 1) : total - prefix(state, pinned + 1);
-            args.push(pinned, before, after);
-        }
-        if (!state.pending && (state.signature?.length !== args.length || args.some((value, i) => value !== state.signature[i]))) {
-            state.signature = args;
-            state.pending = true;
-            state.receiver.invokeMethodAsync(state.pinFocus ? 'SetVirtualWindow' : 'SetWindow', ...args).catch(() => {}).finally(() => {
-                state.pending = false;
-                schedule(element, state);
-            });
+        if (!state.pending) {
+            const count = end - start;
+            const topSpacer = prefix(state, start);
+            const endOffset = prefix(state, end);
+            const bottomSpacer = total - endOffset;
+            const before = pinned < 0 ? 0 : pinned < start ? prefix(state, pinned) : prefix(state, pinned) - endOffset;
+            const after = pinned < 0 ? 0 : (pinned < start ? topSpacer : total) - prefix(state, pinned + 1);
+            const args = state.signature;
+            if (args?.length !== (state.pinFocus ? 8 : 5) || args[0] !== start || args[1] !== count ||
+                args[2] !== topSpacer || args[3] !== bottomSpacer || args[4] !== !state.follow ||
+                (state.pinFocus && (args[5] !== pinned || args[6] !== before || args[7] !== after))) {
+                state.signature = state.pinFocus
+                    ? [start, count, topSpacer, bottomSpacer, !state.follow, pinned, before, after]
+                    : [start, count, topSpacer, bottomSpacer, !state.follow];
+                state.pending = true;
+                state.receiver.invokeMethodAsync(state.pinFocus ? 'SetVirtualWindow' : 'SetWindow', ...state.signature).catch(() => {}).finally(() => {
+                    state.pending = false;
+                    state.invalidateRows();
+                });
+            }
         }
     } else if (state.receiver && state.paused !== !state.follow) {
         state.paused = !state.follow;
         state.receiver.invokeMethodAsync('SetWindow', 0, 0, 0, 0, state.paused).catch(() => {});
     }
-    state.scroller.scrollTop = target;
+    if (state.scroller.scrollTop !== target) state.scroller.scrollTop = target;
     state.expectedTop = state.scroller.scrollTop;
     if (state.scrollRequest && requestedRow) {
         const selector = state.scrollRequest.focusSelector;
@@ -148,11 +184,16 @@ function createState(element, options = {}) {
         rowSelector: options.rowSelector ?? '[data-console-key]', keyAttribute: options.keyAttribute ?? 'data-console-key',
         spacerSelector: options.spacerSelector ?? '[data-console-spacer="top"]', keys: null, heights: new Map(), rows: new Set(), follow: true, autoScroll: true, frame: 0, pending: false, destroyed: false };
     rebuildHeights(state);
-    state.resize = new ResizeObserver(() => schedule(element, state));
+    state.invalidateRows = () => {
+        state.rowsDirty = true;
+        schedule(element, state);
+    };
+    state.rowsDirty = true;
+    state.resize = new ResizeObserver(state.invalidateRows);
     state.resize.observe(state.scroller);
     state.observer = new MutationObserver(mutations => {
         if (mutations.some(m => !(m.target.nodeType === Node.ELEMENT_NODE ? m.target : m.target.parentElement)?.closest('[data-slot="console-actions"]')))
-            schedule(element, state);
+            state.invalidateRows();
     });
     state.observer.observe(element, { childList: true, subtree: true, characterData: true });
     state.scroll = () => {
@@ -187,9 +228,16 @@ export function updateViewport(element, receiver, keys, autoScroll, hasOlderItem
     if (state.keys !== null && keys === null) state.signature = null;
     // The caller can supply a fresh array (or mutate one) when just the paging options change.
     const count = keys?.length ?? 0;
-    const keysChanged = state.indexes.size !== count || keys?.some((key, i) => state.indexes.get(key) !== i);
+    const previousCount = state.indexes.size;
+    let unchangedPrefix = 0;
+    if (count >= previousCount) {
+        while (unchangedPrefix < previousCount && state.indexes.get(keys[unchangedPrefix]) === unchangedPrefix)
+            unchangedPrefix++;
+    }
     state.keys = keys;
-    if (keysChanged) {
+    if (previousCount > 0 && unchangedPrefix === previousCount && count > previousCount) {
+        appendHeights(state, previousCount);
+    } else if (unchangedPrefix !== count || count !== previousCount) {
         // VirtualItems follows its previous first key during a reorder. Resend the
         // measured window if that key moved, even when the pixel offsets did not.
         if (options.pinFocus && state.signature && state.indexes.get(keys?.[state.signature[0]]) !== state.signature[0])
@@ -204,7 +252,7 @@ export function updateViewport(element, receiver, keys, autoScroll, hasOlderItem
     state.hasAfter = options.hasAfter;
     state.disabledKeys = options.disabledKeys?.length ? new Set(options.disabledKeys) : null;
     state.pinFocus = !!options.pinFocus;
-    schedule(element, state);
+    state.invalidateRows();
 }
 
 export function jumpToLatest(element) {

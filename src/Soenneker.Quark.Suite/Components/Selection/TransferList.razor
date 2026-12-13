@@ -1,7 +1,7 @@
 @namespace Soenneker.Quark
 
 @{
-    var membership = SelectionMembership.ForRepeatedLookup(Value, Options.Count);
+    var membership = SelectionMembership.ForRender(Value, ref _selectionIndex, Options.Count);
     _availableOptions.Clear();
     _selectedOptions.Clear();
     for (int i = 0; i < Options.Count; i++)
@@ -21,6 +21,8 @@
 </div>
 
 @code {
+    private HashSet<string>? _selectionIndex;
+
     [Parameter] public IReadOnlyList<SelectOption> Options { get; set; } = [];
     [Parameter] public IReadOnlyList<string> Value { get; set; } = [];
     [Parameter] public EventCallback<IReadOnlyList<string>> ValueChanged { get; set; }

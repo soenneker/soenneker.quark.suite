@@ -6,17 +6,21 @@
 <span @ref="ElementRef"
       @onpointerdown:preventDefault="PreventPointerDownDefault"
       @attributes="BuildAttributes()">
-    @if (SlotAttributeOverrides is not null)
+    @if (ChildContent is null || (TriggerContext is null && SlotAttributeOverrides is null))
+    {
+        @ChildContent
+    }
+    else if (SlotAttributeOverrides is not null)
     {
         <CascadingValue TValue="IReadOnlyDictionary<string, object>" Name="@SlotAttributes.Name" Value="null" IsFixed="true">
             <CascadingValue Name="TriggerContext" Value="@NoChildTriggerContext" IsFixed="true"
-                            ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+                            ChildContent="ChildContent" />
         </CascadingValue>
     }
     else
     {
         <CascadingValue Name="TriggerContext" Value="@NoChildTriggerContext" IsFixed="true"
-                        ChildContent="@(ChildContent ?? QuarkRenderFragments.Empty)" />
+                        ChildContent="ChildContent" />
     }
 </span>
 

@@ -1,12 +1,33 @@
 using AwesomeAssertions;
 using Bunit;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Soenneker.Quark.Suite.Tests;
 
 public sealed partial class RenderedShadcnParityTests
 {
     private const string ConsoleExceptionText = "Job failed\r\nSystem.InvalidOperationException: <unsafe>\r\n   at Example.Run() in C:\\src\\Example.cs:line 12\r\n ---> System.Exception: Inner failure\r\n   at Example.Inner()\r\n   --- End of inner exception stack trace ---";
+
+    [Test]
+    public async Task Console_window_changes_do_not_resend_the_key_list()
+    {
+        Services.AddQuarkConsolePanelAsScoped();
+        var module = JSInterop.SetupModule("./_content/Soenneker.Quark.Suite/js/consolepanelinterop.js");
+        module.SetupVoid("updateViewport", _ => true).SetVoidResult();
+        module.SetupVoid("destroyAutoScroll", _ => true).SetVoidResult();
+        string[] keys = ["one", "two", "three"];
+        var cut = Render<ConsolePanel>(p => p.Add(c => c.ShowCopy, false).Add(c => c.ShowDownload, false)
+            .Add(c => c.ItemKeys, keys).Add(c => c.ItemTemplate, index => builder => builder.AddContent(0, keys[index])));
+        JSInterop.Invocations["updateViewport"].Should().ContainSingle();
+        await cut.InvokeAsync(() => cut.Instance.SetWindow(1, 1, 24, 24, false));
+        cut.Find("[data-console-key]").TextContent.Should().Be("two");
+        JSInterop.Invocations["updateViewport"].Should().ContainSingle();
+        keys[1] = "changed";
+        cut.Render(p => p.Add(c => c.ItemKeys, keys));
+        JSInterop.Invocations["updateViewport"].Should().HaveCount(2);
+        cut.Find("[data-console-key]").TextContent.Should().Be("changed");
+    }
 
     [Test]
     public void Console_exception_formatting_toggles_without_losing_text()

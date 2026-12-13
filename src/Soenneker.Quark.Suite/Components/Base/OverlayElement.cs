@@ -12,6 +12,8 @@ namespace Soenneker.Quark;
 /// </summary>
 public abstract class OverlayElement : InteractiveElement
 {
+    internal override int InitialAttributeCapacity => 7;
+
     [Inject]
     protected IOverlayInterop OverlayInterop { get; set; } = null!;
 

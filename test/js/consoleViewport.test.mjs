@@ -9,6 +9,7 @@ function fixture(count = 10000) {
     const frames = new Map();
     let frameId = 0;
     let rows = [];
+    let rowQueries = 0;
     let windowArgs;
     let olderCalls = 0;
     let afterCalls = 0;
@@ -19,7 +20,7 @@ function fixture(count = 10000) {
         style: { overflowAnchor: 'auto' },
         getBoundingClientRect: () => ({ top: 0 }), contains: node => !!node && node.parentElement === element,
         querySelector: () => ({ getBoundingClientRect: () => ({ top: -element.scrollTop }) }),
-        querySelectorAll: () => rows,
+        querySelectorAll: () => { rowQueries++; return rows; },
         addEventListener: (name, handler) => listeners.set(name, handler),
         removeEventListener: name => listeners.delete(name)
     };
@@ -42,11 +43,11 @@ function fixture(count = 10000) {
             return row;
         });
     }};
-    let resize;
+    let resize, mutate;
     const context = {
         window: { requestAnimationFrame: callback => { frames.set(++frameId, callback); return frameId; }, cancelAnimationFrame: id => frames.delete(id) },
         ResizeObserver: class { constructor(callback) { resize = callback; } observe() {} unobserve() {} disconnect() { disposed++; } },
-        MutationObserver: class { observe() {} disconnect() { disposed++; } },
+        MutationObserver: class { constructor(callback) { mutate = callback; } observe() {} disconnect() { disposed++; } },
         document: { activeElement: null },
         Node: { ELEMENT_NODE: 1 }
     };
@@ -60,7 +61,8 @@ function fixture(count = 10000) {
         }
         assert.equal(frames.size, 0, 'viewport should settle without a render loop');
     }
-    return { element, update, flush, get args() { return windowArgs; }, get keys() { return keys; },
+    return { element, update, flush, get rowQueries() { return rowQueries; },
+        mutate() { mutate([{ target: { nodeType: 1, closest: () => null } }]); }, get args() { return windowArgs; }, get keys() { return keys; },
         plain() { context.api.updateViewport(element, receiver, null, true, false); },
         get olderCalls() { return olderCalls; }, get afterCalls() { return afterCalls; },
         generic(next = keys, after = false) { keys = next; context.api.updateItems(element, receiver, keys, false, true, after, false); },
@@ -190,4 +192,24 @@ test('short pages load more once and do not loop if the provider makes no progre
     f.generic(f.keys, false); await f.flush();
     f.generic(f.keys, true); await f.flush();
     assert.equal(f.afterCalls, 3);
+});
+
+test('scrolls within one virtual window skip row measurements until invalidated', async () => {
+    const f = fixture();
+    f.generic(); await f.flush();
+    f.scroll(2401); await f.flush();
+    const measured = f.rowQueries;
+    const window = f.args;
+    for (let top = 2402; top < 2424; top++) {
+        f.scroll(top);
+        await f.flush();
+    }
+    assert.equal(f.args, window);
+    assert.equal(f.rowQueries, measured);
+    f.mutate(); await f.flush();
+    assert.ok(f.rowQueries > measured);
+    const afterMutation = f.rowQueries;
+    f.expand(); await f.flush();
+    assert.ok(f.rowQueries > afterMutation);
+    f.destroy();
 });

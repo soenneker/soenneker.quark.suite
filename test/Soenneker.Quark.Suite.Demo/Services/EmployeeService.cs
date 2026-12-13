@@ -41,57 +41,10 @@ public class EmployeeService
         _logger.LogDebug("Server-side request: Start={Start}, Length={Length}, Search='{Search}', ContinuationToken='{Token}'", 
             serverSideRequest.Start, serverSideRequest.Length, serverSideRequest.Search?.Value, serverSideRequest.ContinuationToken ?? "null");
 
-        var filteredData = _employees.AsEnumerable();
-
-        // Apply search
-        if (serverSideRequest.Search?.Value.HasContent() == true)
-        {
-            var searchTerm = serverSideRequest.Search.Value;
-            filteredData = filteredData.Where(e => 
-                e.Id.ToString().Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                e.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                e.Department.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                e.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                e.Status.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
-        }
-
-        // Apply sorting
-        if (serverSideRequest.Order != null && serverSideRequest.Order.Count > 0)
-        {
-            _logger.LogDebug("Applying sorting: {OrderCount} orders", serverSideRequest.Order.Count);
-            
-            IOrderedEnumerable<Employee>? orderedData = null;
-            
-            foreach (var order in serverSideRequest.Order)
-            {
-                _logger.LogDebug("Sorting column {Column} in direction {Direction}", order.Column, order.Dir);
-                
-                if (orderedData == null)
-                {
-                    // First sort
-                    orderedData = string.Equals(order.Dir, "asc", StringComparison.OrdinalIgnoreCase)
-                        ? filteredData.OrderBy(e => GetEmployeeProperty(e, order.Column))
-                        : filteredData.OrderByDescending(e => GetEmployeeProperty(e, order.Column));
-                }
-                else
-                {
-                    // Additional sorts
-                    orderedData = string.Equals(order.Dir, "asc", StringComparison.OrdinalIgnoreCase)
-                        ? orderedData.ThenBy(e => GetEmployeeProperty(e, order.Column))
-                        : orderedData.ThenByDescending(e => GetEmployeeProperty(e, order.Column));
-                }
-            }
-            
-            if (orderedData != null)
-            {
-                filteredData = orderedData;
-            }
-        }
-
-        var totalRecords = filteredData.Count();
-        var pagedData = filteredData.Skip(serverSideRequest.Start).Take(serverSideRequest.Length);
-
-        var tableData = new List<List<string>>();
+        var filteredData = FilterForPaging(serverSideRequest.Search?.Value, includeId: true);
+        int totalRecords = filteredData.Count;
+        var pagedData = ApplySorting(filteredData, serverSideRequest).Skip(serverSideRequest.Start).Take(serverSideRequest.Length);
+        var tableData = new List<List<string>>(1 + Math.Clamp(serverSideRequest.Length, 0, totalRecords));
 
         // Add headers as the first row
         tableData.Add([
@@ -126,40 +79,7 @@ public class EmployeeService
     {
         var filteredData = ApplySearch(_employees, serverSideRequest.Search?.Value);
 
-        // Apply sorting
-        if (serverSideRequest.Order != null && serverSideRequest.Order.Count > 0)
-        {
-            _logger.LogDebug("Applying sorting to filtered employees: {OrderCount} orders", serverSideRequest.Order.Count);
-            
-            IOrderedEnumerable<Employee>? orderedData = null;
-            
-            foreach (var order in serverSideRequest.Order)
-            {
-                _logger.LogDebug("Sorting column {Column} in direction {Direction}", order.Column, order.Dir);
-                
-                if (orderedData == null)
-                {
-                    // First sort
-                    orderedData = string.Equals(order.Dir, "asc", StringComparison.OrdinalIgnoreCase)
-                        ? filteredData.OrderBy(e => GetEmployeeProperty(e, order.Column))
-                        : filteredData.OrderByDescending(e => GetEmployeeProperty(e, order.Column));
-                }
-                else
-                {
-                    // Additional sorts
-                    orderedData = string.Equals(order.Dir, "asc", StringComparison.OrdinalIgnoreCase)
-                        ? orderedData.ThenBy(e => GetEmployeeProperty(e, order.Column))
-                        : orderedData.ThenByDescending(e => GetEmployeeProperty(e, order.Column));
-                }
-            }
-            
-            if (orderedData != null)
-            {
-                filteredData = orderedData;
-            }
-        }
-
-        return filteredData.Skip(serverSideRequest.Start).Take(serverSideRequest.Length).ToList();
+        return ApplySorting(filteredData, serverSideRequest).Skip(serverSideRequest.Start).Take(serverSideRequest.Length).ToList();
     }
 
     public int GetTotalCount()
@@ -182,54 +102,9 @@ public class EmployeeService
         _logger.LogDebug("GetEmployeesPaged: Start={Start}, Length={Length}, Search='{Search}', ContinuationToken='{Token}'", 
             serverSideRequest.Start, serverSideRequest.Length, serverSideRequest.Search?.Value, serverSideRequest.ContinuationToken ?? "null");
 
-        var filteredData = _employees.AsEnumerable();
-
-        // Apply search
-        if (serverSideRequest.Search?.Value.HasContent() == true)
-        {
-            var searchTerm = serverSideRequest.Search.Value;
-            filteredData = filteredData.Where(e => 
-                e.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                e.Department.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                e.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-                e.Status.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
-        }
-
-        // Apply sorting
-        if (serverSideRequest.Order != null && serverSideRequest.Order.Count > 0)
-        {
-            _logger.LogDebug("Applying sorting: {OrderCount} orders", serverSideRequest.Order.Count);
-            
-            IOrderedEnumerable<Employee>? orderedData = null;
-            
-            foreach (var order in serverSideRequest.Order)
-            {
-                _logger.LogDebug("Sorting column {Column} in direction {Direction}", order.Column, order.Dir);
-                
-                if (orderedData == null)
-                {
-                    // First sort
-                    orderedData = string.Equals(order.Dir, "asc", StringComparison.OrdinalIgnoreCase)
-                        ? filteredData.OrderBy(e => GetEmployeeProperty(e, order.Column))
-                        : filteredData.OrderByDescending(e => GetEmployeeProperty(e, order.Column));
-                }
-                else
-                {
-                    // Additional sorts
-                    orderedData = string.Equals(order.Dir, "asc", StringComparison.OrdinalIgnoreCase)
-                        ? orderedData.ThenBy(e => GetEmployeeProperty(e, order.Column))
-                        : orderedData.ThenByDescending(e => GetEmployeeProperty(e, order.Column));
-                }
-            }
-            
-            if (orderedData != null)
-            {
-                filteredData = orderedData;
-            }
-        }
-
-        var totalRecords = filteredData.Count();
-        var pagedData = filteredData.Skip(serverSideRequest.Start).Take(serverSideRequest.Length).ToList();
+        var filteredData = FilterForPaging(serverSideRequest.Search?.Value, includeId: false);
+        int totalRecords = filteredData.Count;
+        var pagedData = ApplySorting(filteredData, serverSideRequest).Skip(serverSideRequest.Start).Take(serverSideRequest.Length).ToList();
 
         // Simulate continuation token logic
         string? continuationToken = null;
@@ -250,30 +125,50 @@ public class EmployeeService
         };
     }
 
-    private static object GetEmployeeProperty(Employee employee, int columnIndex)
+    private IEnumerable<Employee> ApplySorting(IEnumerable<Employee> source, DataTableServerSideRequest request)
     {
-        return columnIndex switch
+        if (request.Order is not { Count: > 0 } orders) return source;
+        _logger.LogDebug("Applying sorting: {OrderCount} orders", orders.Count);
+        IOrderedEnumerable<Employee>? ordered = null;
+        foreach (var order in orders)
         {
-            0 => employee.Name,
-            1 => employee.Department,
-            2 => employee.Email,
-            3 => employee.Salary,
-            4 => employee.HireDate,
-            5 => employee.Status,
-            6 => employee.Id,
-            _ => employee.Name // Default to name for unknown columns
-        };
+            _logger.LogDebug("Sorting column {Column} in direction {Direction}", order.Column, order.Dir);
+            bool ascending = string.Equals(order.Dir, "asc", StringComparison.OrdinalIgnoreCase);
+            ordered = order.Column switch
+            {
+                1 => SortBy(source, ordered, ascending, static e => e.Department),
+                2 => SortBy(source, ordered, ascending, static e => e.Email),
+                3 => SortBy(source, ordered, ascending, static e => e.Salary),
+                4 => SortBy(source, ordered, ascending, static e => e.HireDate),
+                5 => SortBy(source, ordered, ascending, static e => e.Status),
+                6 => SortBy(source, ordered, ascending, static e => e.Id),
+                _ => SortBy(source, ordered, ascending, static e => e.Name)
+            };
+        }
+        return ordered ?? source;
     }
 
-    private static IEnumerable<Employee> ApplySearch(IEnumerable<Employee> employees, string? searchTerm)
+    private static IOrderedEnumerable<Employee> SortBy<TKey>(IEnumerable<Employee> source,
+        IOrderedEnumerable<Employee>? ordered, bool ascending, Func<Employee, TKey> selector)
     {
-        if (!searchTerm.HasContent())
-            return employees;
-
-        return employees.Where(e =>
-            e.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-            e.Department.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-            e.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
-            e.Status.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
+        if (ordered is null) return ascending ? source.OrderBy(selector) : source.OrderByDescending(selector);
+        return ascending ? ordered.ThenBy(selector) : ordered.ThenByDescending(selector);
     }
-} 
+
+    private List<Employee> FilterForPaging(string? searchTerm, bool includeId)
+    {
+        // Both the record count and the requested page consume these matches.
+        if (!searchTerm.HasContent()) return _employees;
+        return _employees.FindAll(e => Matches(e, searchTerm) ||
+            (includeId && e.Id.ToString().Contains(searchTerm, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static IEnumerable<Employee> ApplySearch(IEnumerable<Employee> employees, string? searchTerm) =>
+        searchTerm.HasContent() ? employees.Where(e => Matches(e, searchTerm)) : employees;
+
+    private static bool Matches(Employee e, string searchTerm) =>
+        e.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+        e.Department.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+        e.Email.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+        e.Status.Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+}

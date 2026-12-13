@@ -12,11 +12,13 @@ public abstract class LocalizedComponentBase : Element, IDisposable
     protected override bool AlwaysRender => true;
     protected override void OnInitialized() { base.OnInitialized(); Text.Changed += RefreshLocalized; }
     private void RefreshLocalized() { if (!IsDisposed) RefreshOffThread(); }
+    private QuarkAttributeDictionary _workflowAttributes;
+    private string? _workflowClass;
     protected Dictionary<string, object> WorkflowAttributes(string slot, string classes)
     {
-        var attributes = new Dictionary<string, object>(BuildAttributes());
+        var attributes = _workflowAttributes.Create(BuildAttributes(), 2);
         attributes.TryAdd("data-slot", slot);
-        PrependClassAttribute(attributes, classes);
+        PrependClassAttribute(attributes, classes, ref _workflowClass);
         return attributes;
     }
     protected void ReportError(Exception exception, string operation) => Logger.LogWarning(exception, "Quark {Component} failed during {Operation}", GetType().Name, operation);

@@ -96,10 +96,10 @@ public sealed partial class RenderedShadcnParityTests
         cut.Render(p => p.Add(c => c.AutoSave, true));
         await cut.Find("input").InputAsync(new ChangeEventArgs { Value = "two" });
         await cut.Find("input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
-        cut.WaitForAssertion(() => cut.Find("[data-slot='autosave-status']").GetAttribute("data-state").Should().Be("failed"));
+        await cut.WaitForAssertionAsync(() => cut.Find("[data-slot='autosave-status']").GetAttribute("data-state").Should().Be("failed"));
         await cut.Find("input").InputAsync(new ChangeEventArgs { Value = "three" });
         await cut.Find("input").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
-        cut.WaitForAssertion(() => cut.Find("[data-slot='autosave-status']").GetAttribute("data-state").Should().Be("saved"));
+        await cut.WaitForAssertionAsync(() => cut.Find("[data-slot='autosave-status']").GetAttribute("data-state").Should().Be("saved"));
         attempts.Should().Be(2);
     }
 

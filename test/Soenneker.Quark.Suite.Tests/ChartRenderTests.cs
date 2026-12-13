@@ -110,6 +110,34 @@ public sealed class ChartRenderTests : BunitContext
     }
 
     [Test]
+    public void Sankey_observes_mutable_inputs_and_keeps_parallel_links_in_order()
+    {
+        ChartFlow[] flows = [new("A", "B", 1), new("A", "B", 2), new("B", "C", 3), new("C", "A", -1)];
+        string suffix = "first";
+        string[] colors = ["red", "blue"];
+        var options = new ChartOptions { Palette = colors, ValueFormatter = _ => suffix };
+        var chart = Render<ChartSankeyPlot>(p => p.Add(c => c.Flows, flows).Add(c => c.Options, options));
+        var links = chart.FindAll("path");
+        links.Should().HaveCount(3);
+        links[0].GetAttribute("stroke-width").Should().Be("90");
+        links[1].GetAttribute("stroke-width").Should().Be("180");
+        links[2].GetAttribute("stroke").Should().Be("blue");
+
+        colors[0] = "green";
+        suffix = "second";
+        chart.Render(p => p.Add(c => c.Flows, flows).Add(c => c.Options, options));
+        chart.Find("path").GetAttribute("stroke").Should().Be("green");
+        chart.Find("path").GetAttribute("aria-label").Should().Contain("second");
+
+        flows[0] = new("A", "B", 4);
+        chart.Render(p => p.Add(c => c.Flows, flows));
+        chart.Find("path").GetAttribute("stroke-width").Should().Be("180");
+        flows[3] = new("C", "A", 1);
+        chart.Render(p => p.Add(c => c.Flows, flows));
+        chart.Find("[role=status]").TextContent.Should().Contain("acyclic");
+    }
+
+    [Test]
     public void Sankey_rejects_cycles_and_recovers_when_links_change()
     {
         var chart = Render<Chart>(p => p.Add(c => c.Type, ChartType.Sankey)

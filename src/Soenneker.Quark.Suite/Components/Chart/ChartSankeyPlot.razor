@@ -1,88 +1,22 @@
 @namespace Soenneker.Quark
-@using System
-@using System.Collections.Generic
-@using System.Linq
-@{
-    var links = Flows.Where(f => !string.IsNullOrWhiteSpace(f.Source) && !string.IsNullOrWhiteSpace(f.Target) && double.IsFinite(f.Value) && f.Value > 0).ToArray();
-    var nodes = new List<string>();
-    var depth = new Dictionary<string, int>(StringComparer.Ordinal);
-    foreach (var flow in links)
-    {
-        if (depth.TryAdd(flow.Source, 0)) nodes.Add(flow.Source);
-        if (depth.TryAdd(flow.Target, 0)) nodes.Add(flow.Target);
-    }
-    var outgoing = links.ToLookup(f => f.Source);
-    var remaining = new Dictionary<string, int>(nodes.Count, StringComparer.Ordinal);
-    var weights = new Dictionary<string, double>(nodes.Count, StringComparer.Ordinal);
-    foreach (var n in nodes)
-    {
-        remaining.Add(n, 0);
-        weights.Add(n, 0);
-    }
-    foreach (var link in links)
-    {
-        remaining[link.Target]++;
-        weights[link.Target] += link.Value;
-    }
-    var queue = new Queue<string>();
-    foreach (var n in nodes)
-        if (remaining[n] == 0) queue.Enqueue(n);
-    int visited = 0;
-    while (queue.TryDequeue(out var node))
-    {
-        visited++;
-        double total = 0;
-        int nextDepth = depth[node] + 1;
-        foreach (var link in outgoing[node])
-        {
-            total += link.Value;
-            depth[link.Target] = Math.Max(depth[link.Target], nextDepth);
-            if (--remaining[link.Target] == 0) queue.Enqueue(link.Target);
-        }
-        weights[node] = Math.Max(weights[node], total);
-    }
-}
-@if (nodes.Count == 0 || visited != nodes.Count)
+@if (_nodes.Count == 0 || !_acyclic)
 {
-    <div role="status">@(nodes.Count == 0 ? Options.EmptyText : "Sankey flows must be acyclic.")</div>
+    <div role="status">@(_nodes.Count == 0 ? Options.EmptyText : "Sankey flows must be acyclic.")</div>
 }
 else
 {
-    var levels = nodes.GroupBy(n => depth[n]).OrderBy(g => g.Key).ToArray();
-    double gap = Math.Min(16,120d/levels.Max(g => g.Count()));
-    double scale = levels.Min(g => (270-gap*(g.Count()-1))/g.Sum(n => weights[n]));
-    var positions = new Dictionary<string,(double X,double Y)>(nodes.Count, StringComparer.Ordinal);
-    foreach (var level in levels)
-    {
-        double y = 25+(270-level.Sum(n => weights[n])*scale-gap*(level.Count()-1))/2;
-        foreach (var n in level)
-        {
-            positions[n] = (20+748d*level.Key/(levels.Length-1),y);
-            y += weights[n]*scale + gap;
-        }
-    }
-    var starts = nodes.ToDictionary(n => n,n => positions[n].Y);
-    var ends = new Dictionary<string,double>(starts);
     <svg viewBox="0 0 800 320" class="w-full" role="group" aria-label="@(AriaLabel ?? "Sankey chart")">
-        @foreach (var link in links)
+        @foreach (var link in _links)
         {
-            var width = link.Value*scale;
-            var x1 = positions[link.Source].X+12;
-            var x2 = positions[link.Target].X;
-            var mid = (x1+x2)/2;
-            var y1 = starts[link.Source]+width/2;
-            var y2 = ends[link.Target]+width/2;
-            starts[link.Source] += width;
-            ends[link.Target] += width;
-            var description = $"{link.Source} to {link.Target}: {Options.FormatValue(link.Value)}";
-            <path d="@(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"M{x1} {y1} C{mid} {y1} {mid} {y2} {x2} {y2}"))" stroke="@Color(depth[link.Source])" stroke-width="@ChartNumberFormatting.Format(width)" opacity=".35" fill="none" role="img" tabindex="0" aria-label="@description"><title>@description</title></path>
+            var flow = link.Flow;
+            var description = $"{flow.Source} to {flow.Target}: {Options.FormatValue(flow.Value)}";
+            <path d="@link.Path" stroke="@Color(link.Depth)" stroke-width="@link.Width" opacity=".35" fill="none" role="img" tabindex="0" aria-label="@description"><title>@description</title></path>
         }
-        @foreach (var n in nodes)
+        @foreach (var node in _nodes)
         {
-            var (x,y) = positions[n];
-            bool last = depth[n] == levels.Length-1;
-            <rect x="@ChartNumberFormatting.Format(x)" y="@ChartNumberFormatting.Format(y)" width="12" height="@ChartNumberFormatting.Format(weights[n]*scale)" fill="@Color(depth[n])" />
-            <ChartSvgLabel X="@(last ? x-5 : x+17)" Y="@(y+weights[n]*scale/2)" Anchor="@(last ? "end" : "start")" Text="@n" />
+            bool last = node.Depth == _maxDepth;
+            <rect x="@node.XText" y="@node.YText" width="12" height="@node.Height" fill="@Color(node.Depth)" />
+            <ChartSvgLabel X="@(last ? node.X-5 : node.X+17)" Y="@node.LabelY" Anchor="@(last ? "end" : "start")" Text="@node.Name" />
         }
     </svg>
 }

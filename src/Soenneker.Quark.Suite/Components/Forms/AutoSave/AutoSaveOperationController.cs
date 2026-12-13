@@ -51,7 +51,7 @@ internal sealed class AutoSaveOperationController<TValue> : IAsyncDisposable
 
         var delay = Math.Max(0, autoSaveDelay);
 
-        var operation = await TryStartOperation();
+        var operation = TryStartOperation();
         if (operation is null)
             return;
 
@@ -85,7 +85,7 @@ internal sealed class AutoSaveOperationController<TValue> : IAsyncDisposable
         if (_disposed.Value || !CanAutoSave(autoSave, onAutoSave))
             return;
 
-        var operation = await TryStartOperation();
+        var operation = TryStartOperation();
         if (operation is null)
             return;
 
@@ -162,13 +162,13 @@ internal sealed class AutoSaveOperationController<TValue> : IAsyncDisposable
         }
     }
 
-    private async Task SetState(AutoSaveState state, EventCallback<AutoSaveState> autoSaveStateChanged, Func<Task> refreshAsync)
+    private Task SetState(AutoSaveState state, EventCallback<AutoSaveState> autoSaveStateChanged, Func<Task> refreshAsync)
     {
         if (EqualityComparer<AutoSaveState>.Default.Equals(State, state))
-            return;
+            return Task.CompletedTask;
 
         State = state;
-        await NotifyStateChanged(state, autoSaveStateChanged, refreshAsync);
+        return NotifyStateChanged(state, autoSaveStateChanged, refreshAsync);
     }
 
     private void QueueSetState(AutoSaveState state, EventCallback<AutoSaveState> autoSaveStateChanged, Func<Task> refreshAsync)
@@ -180,11 +180,12 @@ internal sealed class AutoSaveOperationController<TValue> : IAsyncDisposable
         _ = NotifyStateChangedSafely(state, autoSaveStateChanged, refreshAsync);
     }
 
-    private static async Task NotifyStateChanged(AutoSaveState state, EventCallback<AutoSaveState> autoSaveStateChanged, Func<Task> refreshAsync)
-    {
-        if (autoSaveStateChanged.HasDelegate)
-            await autoSaveStateChanged.InvokeAsync(state);
+    private static Task NotifyStateChanged(AutoSaveState state, EventCallback<AutoSaveState> autoSaveStateChanged, Func<Task> refreshAsync) =>
+        autoSaveStateChanged.HasDelegate ? NotifyAndRefresh(state, autoSaveStateChanged, refreshAsync) : refreshAsync();
 
+    private static async Task NotifyAndRefresh(AutoSaveState state, EventCallback<AutoSaveState> autoSaveStateChanged, Func<Task> refreshAsync)
+    {
+        await autoSaveStateChanged.InvokeAsync(state);
         await refreshAsync();
     }
 
@@ -204,16 +205,15 @@ internal sealed class AutoSaveOperationController<TValue> : IAsyncDisposable
         return autoSave && onAutoSave is not null;
     }
 
-    private static async Task DelayForMinimumSavingStateDuration(long savingStarted, CancellationToken cancellationToken)
+    private static Task DelayForMinimumSavingStateDuration(long savingStarted, CancellationToken cancellationToken)
     {
         var elapsed = Environment.TickCount64 - savingStarted;
         var remaining = MinimumSavingStateDuration - elapsed;
 
-        if (remaining > 0)
-            await Task.Delay((int)remaining, cancellationToken);
+        return remaining > 0 ? Task.Delay((int)remaining, cancellationToken) : Task.CompletedTask;
     }
 
-    private ValueTask<AutoSaveOperation?> TryStartOperation()
+    private AutoSaveOperation? TryStartOperation()
     {
         CancellationTokenSource? previous;
         AutoSaveOperation operation;
@@ -221,7 +221,7 @@ internal sealed class AutoSaveOperationController<TValue> : IAsyncDisposable
         lock (_operationSync)
         {
             if (_disposed.Value)
-                return ValueTask.FromResult<AutoSaveOperation?>(null);
+                return null;
 
             previous = _operationCancellationTokenSource;
             _operationCancellationTokenSource = new CancellationTokenSource();
@@ -235,7 +235,7 @@ internal sealed class AutoSaveOperationController<TValue> : IAsyncDisposable
         }
 
         CancelAndDispose(previous);
-        return ValueTask.FromResult<AutoSaveOperation?>(operation);
+        return operation;
     }
 
     private bool IsCurrent(int version) => version == Volatile.Read(ref _version);
