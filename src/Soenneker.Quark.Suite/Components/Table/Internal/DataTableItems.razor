@@ -5,6 +5,7 @@
 @using Microsoft.JSInterop
 @inject IWorkflowInteractionInterop InteractionInterop
 @using System.Linq
+@using System.Buffers
 @using System.Globalization
 @using System.Threading
 <div @ref="_interactionRoot" @attributes="@(ViewAttributes())">
@@ -134,7 +135,7 @@
                         var expanded = IsDetailExpanded(key);
                         <ExpandableTr @key="key" Key="@key" Expanded="@expanded" ExpandedChanged="value => SetDetailExpanded(key, value)"
                                       Colspan="@RenderedColumnCount" RenderDetailOnFirstExpand="true"
-                                      aria-level="@(ParentKey is null ? null : (int?)(Depths[key] + 1))"
+                                      aria-level="@(ParentKey is null ? null : (int?)(TreeRows[key].Depth + 1))"
                                       aria-expanded="@(ParentKey is null ? (expanded ? "true" : "false") : Expansion(key))"
                                       aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)"
                                       @onclick="@(Owner.ExpandOnRowClick ? EventCallback.Factory.Create<MouseEventArgs>(this, () => SetDetailExpanded(key, !expanded)) : default)">
@@ -145,7 +146,7 @@
                     else
                     {
                         var key = _pageKeys[index];
-                        <tr @key="key" aria-level="@(ParentKey is null ? null : (int?)(Depths[key] + 1))" aria-expanded="@Expansion(key)" class="border-b" aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)">
+                        <tr @key="key" aria-level="@(ParentKey is null ? null : (int?)(TreeRows[key].Depth + 1))" aria-expanded="@Expansion(key)" class="border-b" aria-selected="@(SelectionEnabled ? (IsSelected(key) ? "true" : "false") : null)">
                             @RowCells(page[index], key, index)
                         </tr>
                     }
@@ -192,10 +193,11 @@
                             <td @key="column.Key" class="bg-background p-2 align-top" style="@visible.Style">
                                 @if (ParentKey is not null && ReferenceEquals(column, _visibleColumns[0].Column))
                                 {
-                                    <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" @ref="RowButtons[key]" type="button" style="@($"margin-inline-start:{Depths[key]}rem")"
-                                            aria-label="@key" aria-expanded="@Expansion(key)"
+                                    var expansion = Expansion(key);
+                                    <button @onclick:stopPropagation="@(Owner.ExpandOnRowClick && DetailTemplate is not null)" @ref="RowButtons[key]" type="button" style="@($"margin-inline-start:{TreeRows[key].Depth}rem")"
+                                            aria-label="@key" aria-expanded="@expansion"
                                             @onkeydown="e => Navigate(key, e.Key)" @onclick="() => ToggleBranch(key)">
-                                        @(Branches.Contains(key) ? (State.ExpandedRowKeys.Contains(key) ? "▾" : "▸") : "•")
+                                        @(expansion is not null ? (expansion == "true" ? "▾" : "▸") : "•")
                                     </button>
                                 }
                                 @if (_editing is not null && _editingKey == key && _editing.ColumnKey == column.Key)
@@ -295,7 +297,7 @@
             _page = 0;
             _pageItems = null;
         }
-        bool cached = !modeChanged && !providerChanged && ParentKey is null && _depth is not { Count: > 0 } && DataVersion.HasValue && DataVersion == _preparedVersion && ReferenceEquals(Items, _preparedItems) &&
+        bool cached = !modeChanged && !providerChanged && ParentKey is null && _treeRows is not { Count: > 0 } && DataVersion.HasValue && DataVersion == _preparedVersion && ReferenceEquals(Items, _preparedItems) &&
             ReferenceEquals(Columns, _preparedColumns) && RowKey == _preparedRowKey && SameQuery(State, _preparedState);
         _preparedVirtualRows = UseVirtualRows;
         if (providerChanged)
@@ -479,31 +481,33 @@
             ordered = ordered is null ? sort.Descending ? query.OrderByDescending(column.Value, ValueComparer) : query.OrderBy(column.Value, ValueComparer)
                 : sort.Descending ? ordered.ThenByDescending(column.Value, ValueComparer) : ordered.ThenBy(column.Value, ValueComparer);
         }
-        if (ordered is null && ReferenceEquals(query, Items) && ParentKey is null)
-        {
-            // Keep a snapshot for paging, without mutating the remote provider's buffer.
-            if (ReferenceEquals(_filtered, _remoteItems) || _filtered.Capacity > Math.Max(1024L, Items.Count * 4L))
-                _filtered = new(Items.Count);
-            _filtered.Clear();
-            _filtered.AddRange(Items);
-        }
+        _treeRows?.Clear();
+        if (ordered is not null && ParentKey is null)
+            _filtered = ordered.ToList();
         else
-            _filtered = (ordered ?? query).ToList();
-        _depth?.Clear();
-        if (ParentKey is not null) _filtered = Flatten(_filtered, rowKeys);
+        {
+            // Keep a local snapshot for paging, without mutating the remote provider's buffer.
+            if (ReferenceEquals(_filtered, _remoteItems) || _filtered.Capacity > Math.Max(1024L, Items.Count * 4L))
+                _filtered = [];
+            _filtered.Clear();
+            if (ParentKey is null)
+                _filtered.AddRange(query);
+            else
+                Flatten(ordered is null && ReferenceEquals(query, Items) ? Items : (ordered ?? query).ToList(), rowKeys);
+        }
         // Release generated keys between preparations, including when DataVersion is stable.
         rowKeys.Clear();
         _page = Math.Clamp(_page, 0, PageCount - 1); Owner.UpdateDataStatus(_filtered.Count, _page, PageSize, VisibleRowKeys());
     }
     [Parameter] public Func<TItem, string?>? ParentKey { get; set; }
-    private Dictionary<string, int>? _depth;
-    private Dictionary<string, int> Depths => _depth ??= [];
-    private HashSet<string>? _branches;
-    private HashSet<string> Branches => _branches ??= [];
+    private Dictionary<string, (int Depth, bool? Expanded)>? _treeRows;
+    private Dictionary<string, (int Depth, bool? Expanded)> TreeRows => _treeRows ??= [];
     private Dictionary<string, ElementReference>? _rowButtons;
     private Dictionary<string, ElementReference> RowButtons => _rowButtons ??= [];
 
-    private List<TItem> Flatten(List<TItem> rows, HashSet<string> keys)
+    private Dictionary<string, int>? _firstChild;
+
+    private void Flatten(IReadOnlyList<TItem> rows, HashSet<string> keys)
     {
         // Sorting preserves membership. Only filtering can remove validated keys.
         if (rows.Count != keys.Count)
@@ -511,47 +515,72 @@
             keys.Clear();
             foreach (var row in rows) keys.Add(RowKey(row));
         }
-        var children = rows.ToLookup(ParentKey!);
-        var expanded = State.ExpandedRowKeys.Count == 0 ? null : State.ExpandedRowKeys.ToHashSet();
-        var visible = new List<TItem>();
-        Branches.Clear();
         if (_rowButtons is not null)
         {
             foreach (string key in _rowButtons.Keys)
                 if (!keys.Contains(key)) _rowButtons.Remove(key);
         }
-        var pending = new Stack<(TItem Item, int Depth)>();
-        // A matching child whose parent was filtered out becomes a visible root.
-        for (int i = rows.Count - 1; i >= 0; i--)
-            if (ParentKey!(rows[i]) is not { } parent || !keys.Contains(parent)) pending.Push((rows[i], 0));
-        while (pending.TryPop(out var entry))
+        var children = _firstChild ??= new(StringComparer.Ordinal);
+        if (children.EnsureCapacity(0) > Math.Max(4096L, rows.Count * 4L))
+            _firstChild = children = new(StringComparer.Ordinal);
+
+        int[]? rented = null;
+        Span<int> next = rows.Count <= 256 ? stackalloc int[rows.Count] : (rented = ArrayPool<int>.Shared.Rent(rows.Count));
+        try
         {
-            var key = RowKey(entry.Item);
-            Depths.Add(key, entry.Depth);
-            visible.Add(entry.Item);
-            if (!children.Contains(key)) continue;
-            Branches.Add(key);
-            if (expanded?.Contains(key) == true)
+            // Prepend siblings in reverse order to preserve the sort without allocating a group per parent.
+            int root = -1;
+            for (int i = rows.Count - 1; i >= 0; i--)
             {
-                var group = children[key];
-                if (group is IList<TItem> list)
+                if (ParentKey!(rows[i]) is not { } parent || !keys.Contains(parent))
                 {
-                    for (int i = list.Count - 1; i >= 0; i--)
-                        pending.Push((list[i], entry.Depth + 1));
+                    next[i] = root;
+                    root = i;
                 }
                 else
-                    foreach (var child in group.Reverse()) pending.Push((child, entry.Depth + 1));
+                {
+                    next[i] = children.GetValueOrDefault(parent, -1);
+                    children[parent] = i;
+                }
+            }
+
+            // With the sibling links complete, the validation set can serve as the expansion index.
+            keys.Clear();
+            if (State.ExpandedRowKeys.Count > 0) keys.UnionWith(State.ExpandedRowKeys);
+            Stack<(int Index, int Depth)>? pending = null;
+            int index = root, depth = 0;
+            while (index >= 0)
+            {
+                var item = rows[index];
+                var key = RowKey(item);
+                bool? isExpanded = children.TryGetValue(key, out int child) ? keys.Contains(key) : null;
+                TreeRows.Add(key, (depth, isExpanded));
+                _filtered.Add(item);
+                int sibling = next[index];
+                if (isExpanded == true)
+                {
+                    if (sibling >= 0) (pending ??= new()).Push((sibling, depth));
+                    index = child;
+                    depth++;
+                    continue;
+                }
+                index = sibling;
+                if (index < 0 && pending is { Count: > 0 }) (index, depth) = pending.Pop();
             }
         }
-        return visible;
+        finally
+        {
+            children.Clear();
+            if (rented is not null) ArrayPool<int>.Shared.Return(rented);
+        }
     }
 
-    private string? Expansion(string key) => ParentKey is null || !Branches.Contains(key) ? null :
-        State.ExpandedRowKeys.Contains(key) ? "true" : "false";
+    private string? Expansion(string key) => ParentKey is null ? null :
+        TreeRows.GetValueOrDefault(key).Expanded switch { true => "true", false => "false", null => null };
 
     private async Task ToggleBranch(string key)
     {
-        if (!Branches.Contains(key)) return;
+        if (Expansion(key) is null) return;
         var keys = State.ExpandedRowKeys.ToHashSet();
         if (!keys.Remove(key)) keys.Add(key);
         State = State with { ExpandedRowKeys = keys.ToArray() };

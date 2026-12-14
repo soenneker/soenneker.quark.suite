@@ -79,6 +79,27 @@ public sealed partial class RenderedShadcnParityTests
     }
 
     [Test]
+    public void Tree_rows_preserve_sibling_order_and_promote_filtered_orphans()
+    {
+        var data = new DataTableData<string>
+        {
+            Items = ["keep-b", "parent", "keep-child", "keep-a", "keep-other"],
+            RowKey = key => key,
+            ParentKey = key => key switch { "keep-b" or "keep-a" => "parent", "keep-child" => "keep-b", _ => null },
+            Columns = [new DataTableColumn<string> { Key = "name", Title = "Name", Value = key => key }]
+        };
+        var state = new QuarkViewState { ExpandedRowKeys = ["parent", "keep-b"] };
+        var cut = Render<DataTable>(p => p.Add(c => c.Data, data).Add(c => c.State, state));
+        cut.FindAll("tbody tr").Select(r => r.GetAttribute("aria-level")).Should().Equal("1", "2", "3", "2", "1");
+        cut.Render(p => p.Add(c => c.State, state with { Search = "keep" }));
+        var rows = cut.FindAll("tbody tr");
+        rows.Select(r => r.GetAttribute("aria-level")).Should().Equal("1", "2", "1", "1");
+        rows[0].TextContent.Should().Contain("keep-b");
+        rows[2].TextContent.Should().Contain("keep-a");
+        rows[3].TextContent.Should().Contain("keep-other");
+    }
+
+    [Test]
     public async Task Interactive_fields_expand_data_records()
     {
         var data = new DataTableData<string>

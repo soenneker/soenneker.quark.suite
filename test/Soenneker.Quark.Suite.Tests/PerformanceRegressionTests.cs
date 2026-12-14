@@ -33,6 +33,21 @@ public sealed class PerformanceRegressionTests
     }
 
     [Test]
+    public void Saved_view_index_keeps_first_alias_and_drops_unknown_fields()
+    {
+        var fields = Enumerable.Range(0, 64).Select(i => new FilterField(i.ToString(), "Name")).ToArray();
+        var state = new QuarkViewState
+        {
+            Columns = [new("old", Width: 25), new("1"), new("2"), new("unknown")],
+            Sorts = [new("1", true), new("old"), new("unknown")]
+        };
+        var aliases = new System.Collections.Generic.Dictionary<string, string> { ["old"] = "1" };
+        var result = QuarkViewValidation.Normalize(state, fields, aliases);
+        result.Columns.Should().Equal(new DataTableColumnState("1", Width: 64), new DataTableColumnState("2"));
+        result.Sorts.Should().Equal(new DataTableSort("1", true));
+    }
+
+    [Test]
     public void Scheduler_reuses_lowest_available_column_and_sizes_entire_overlap_group()
     {
         var day = new DateOnly(2026, 10, 18);

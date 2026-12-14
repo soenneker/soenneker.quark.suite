@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,6 +17,6 @@ public sealed class QuarkViewStore(IModuleImportUtil modules) : IQuarkViewStore
     public async ValueTask Save(string key, IReadOnlyList<QuarkSavedView> views, CancellationToken cancellationToken = default)
     {
         var module = await modules.GetContentModuleReference("./_content/Soenneker.Quark.Suite/js/workflowinterop.js", cancellationToken);
-        await module.InvokeVoidWithContextAsync("saveViews", cancellationToken, key, JsonSerializer.Serialize(QuarkViewValidation.Validate(views).ToList(), QuarkViewJsonContext.Default.ListQuarkSavedView));
+        await module.InvokeVoidWithContextAsync("saveViews", cancellationToken, key, JsonSerializer.Serialize(QuarkViewValidation.Validate(views), QuarkViewJsonContext.Default.IReadOnlyListQuarkSavedView));
     }
 }
