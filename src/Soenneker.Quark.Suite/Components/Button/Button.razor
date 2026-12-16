@@ -50,6 +50,9 @@ else
     private const string VariantManifestClasses = "hover:bg-destructive/20 focus-visible:border-destructive/40 dark:hover:bg-destructive/30 dark:border-input hover:bg-secondary/80 aria-expanded:bg-secondary aria-expanded:text-secondary-foreground";
 
     [Parameter]
+    public bool? AriaPressed { get; set; }
+
+    [Parameter]
     public Target? Target { get; set; }
 
     [Parameter]
@@ -342,6 +345,9 @@ else
         base.BuildAttributesCore(attributes);
 
         SlotAttributes.MergeInto(attributes, SlotAttributeOverrides, ref _slotClass, ref _slotStyle);
+
+        if (AriaPressed.HasValue)
+            attributes["aria-pressed"] = AriaPressed.Value ? "true" : "false";
 
         attributes.Remove("onclick");
         attributes.Remove("onkeydown");
@@ -704,6 +710,7 @@ else
     protected override void ComputeRenderKeyCore(ref HashCode hc)
     {
         base.ComputeRenderKeyCore(ref hc);
+        hc.Add(AriaPressed);
         hc.Add(Target);
         hc.Add(Rel);
         hc.Add(Download);

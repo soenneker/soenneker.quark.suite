@@ -6,6 +6,22 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public void Button_renders_and_updates_the_pressed_state_only_for_toggles()
+    {
+        var cut = Render<Button>();
+        cut.Find("button").HasAttribute("aria-pressed").Should().BeFalse();
+
+        cut.Render(p => p.Add(c => c.AriaPressed, false));
+        cut.Find("button").GetAttribute("aria-pressed").Should().Be("false");
+
+        cut.Render(p => p.Add(c => c.AriaPressed, true));
+        cut.Find("button").GetAttribute("aria-pressed").Should().Be("true");
+
+        cut.Render(p => p.Add(c => c.AriaPressed, (bool?)null));
+        cut.Find("button").HasAttribute("aria-pressed").Should().BeFalse();
+    }
+
+    [Test]
     public void Button_with_href_renders_anchor_href()
     {
         var cut = Render<Button>(parameters => parameters

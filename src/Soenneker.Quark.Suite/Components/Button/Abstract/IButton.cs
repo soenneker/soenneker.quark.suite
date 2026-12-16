@@ -8,6 +8,11 @@ namespace Soenneker.Quark;
 public interface IButton : IElement
 {
     /// <summary>
+    /// Gets or sets the pressed state of a toggle button. A null value omits the typed aria-pressed attribute.
+    /// </summary>
+    bool? AriaPressed { get; set; }
+
+    /// <summary>
     /// Gets or sets the browsing context used when the button renders as a link.
     /// </summary>
     Target? Target { get; set; }
