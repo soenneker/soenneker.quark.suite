@@ -112,8 +112,9 @@
                                         {
                                             var upper = UpperValue(row, column);
                                             var style = rowState.Cells[column].GetStyle(row, metric, number, upper);
-                                            var fraction = rowState.Cells[column].UpperFraction;
-                                            <div class="comparison-value" style="@style" data-inside="@((MirrorFirstMetric || Metrics.Count > 1) && fraction > .86 ? "true" : "false")" data-compact-inside="@((MirrorFirstMetric || Metrics.Count > 1) && fraction > .6 ? "true" : "false")">
+                                            var label = Format(metric, number);
+                                            var upperLabel = upper is { } upperNumber ? Format(metric, upperNumber) : null;
+                                            <div class="comparison-value" style="@style">
                                                 @if (metric.ShowMarker)
                                                 {
                                                     <span class="comparison-stem" aria-hidden="true"></span>
@@ -127,12 +128,14 @@
                                                         <span class="comparison-range" aria-hidden="true"></span>
                                                     }
                                                 }
-                                                <span class="comparison-number">
-                                                    @Format(metric, number)
-                                                    @if (upper is { } upperNumber)
-                                                    {
-                                                        <span class="comparison-upper"> / @Format(metric, upperNumber)</span>
-                                                    }
+                                                <span class="comparison-label" style="--label-width:@(label.Length)ch;--upper-width:@(upperLabel is null ? 0 : upperLabel.Length + 3)ch">
+                                                    <span class="comparison-number">
+                                                        @label
+                                                        @if (upperLabel is not null)
+                                                        {
+                                                            <span class="comparison-upper"> / @upperLabel</span>
+                                                        }
+                                                    </span>
                                                 </span>
                                             </div>
                                         }

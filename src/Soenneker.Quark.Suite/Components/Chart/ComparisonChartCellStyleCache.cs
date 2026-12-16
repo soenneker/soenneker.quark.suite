@@ -13,8 +13,6 @@ internal struct ComparisonChartCellStyleCache
     private string? _color;
     private string? _style;
 
-    internal double UpperFraction { get; private set; }
-
     internal string GetStyle(ComparisonChartRow row, ComparisonChartMetric metric, double value, double? upper)
     {
         long minimumBits = BitConverter.DoubleToInt64Bits(metric.Minimum);
@@ -36,9 +34,9 @@ internal struct ComparisonChartCellStyleCache
         double clamped = Math.Clamp(value, metric.Minimum, metric.Maximum);
         double position = ((metric.Logarithmic ? Math.Log(clamped) : clamped) - minimum) / range;
         double clampedUpper = Math.Clamp(upper ?? value, metric.Minimum, metric.Maximum);
-        UpperFraction = ((metric.Logarithmic ? Math.Log(clampedUpper) : clampedUpper) - minimum) / range;
+        double upperFraction = ((metric.Logarithmic ? Math.Log(clampedUpper) : clampedUpper) - minimum) / range;
         _style = string.Create(CultureInfo.InvariantCulture,
-            $"--comparison-position:{position * 100:0.####}%;--comparison-upper:{UpperFraction * 100:0.####}%;{(row.Color is null ? string.Empty : "--comparison-color:")}{row.Color}{(row.Color is null ? string.Empty : ";")}");
+            $"--comparison-position:{position * 100:0.####}%;--comparison-upper:{upperFraction * 100:0.####}%;{(row.Color is null ? string.Empty : "--comparison-color:")}{row.Color}{(row.Color is null ? string.Empty : ";")}");
         return _style;
     }
 }

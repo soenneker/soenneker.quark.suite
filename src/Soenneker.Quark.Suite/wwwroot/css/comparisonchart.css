@@ -40,18 +40,37 @@
 .comparison-range { left: var(--comparison-position); width: calc(var(--comparison-upper) - var(--comparison-position)); background: repeating-linear-gradient(135deg, var(--comparison-color) 0 3px, transparent 3px 6px); }
 .comparison-cell[data-mirrored=true] .comparison-bar { right: 0; left: auto; transform-origin: right center; }
 .comparison-cell[data-mirrored=true] .comparison-range { right: var(--comparison-position); left: auto; transform-origin: right center; }
-.comparison-number { position: absolute; top: 50%; left: calc(var(--comparison-upper) + 8px); transform: translateY(-50%); white-space: nowrap; font: 12px var(--comparison-mono); font-variant-numeric: tabular-nums; }
-.comparison-cell[data-mirrored=true] .comparison-number { left: auto; right: calc(var(--comparison-upper) + 8px); }
-.comparison-value[data-inside=true] .comparison-number { left: auto; right: calc(100% - var(--comparison-upper) + 8px); }
-.comparison-cell[data-mirrored=true] .comparison-value[data-inside=true] .comparison-number { right: auto; left: calc(100% - var(--comparison-upper) + 8px); }
-[data-reference=true] .comparison-cell:not([data-mirrored=true]):not([data-marker=true]) .comparison-value[data-inside=true] .comparison-number { color: var(--comparison-paper); }
+/* The label container starts at the bar tip and collapses when the formatted text no longer fits outside. */
+.comparison-label {
+    --tip: var(--comparison-upper);
+    --gap: 8px;
+    position: absolute;
+    inset-block: 0;
+    left: var(--tip);
+    --space: calc(var(--gap) + var(--label-width) + var(--visible-upper-width, var(--upper-width)) + 2px);
+    width: calc(100% - var(--tip) - min(50%, var(--space)));
+    container: comparison-label / inline-size;
+    font: 12px var(--comparison-mono);
+    font-variant-numeric: tabular-nums;
+}
+.comparison-cell[data-marker=true] .comparison-label { --tip: var(--comparison-position); --gap: 12px; }
+.comparison-cell[data-mirrored=true] .comparison-label { left: auto; right: var(--tip); }
+.comparison-number { position: absolute; top: 50%; left: var(--gap); transform: translateY(-50%); white-space: nowrap; }
+.comparison-cell[data-mirrored=true] .comparison-number { left: auto; right: var(--gap); }
+/* Single forward charts already reserve space beyond the axis. */
+.comparison[data-single=true][data-mirrored=false] .comparison-label { container-name: none; }
+@container comparison-label (width: 0px) {
+    .comparison-number { left: auto; right: var(--gap); }
+    .comparison-cell[data-mirrored=true] .comparison-number { right: auto; left: var(--gap); }
+    [data-highlighted=true] .comparison-cell[data-marker=false] .comparison-number { color: var(--comparison-highlight-foreground); }
+    [data-reference=true] .comparison-cell[data-marker=false] .comparison-number { color: var(--comparison-paper); }
+    .comparison-cell[data-marker=true] .comparison-number { background: var(--comparison-paper); padding: 0 2px; }
+}
 .comparison-upper { color: var(--comparison-muted); font-size: 10px; }
 .comparison-stem { position: absolute; left: 0; top: 10px; height: 2px; width: var(--comparison-position); background: var(--comparison-rule); transform-origin: left; }
 [data-highlighted=true] .comparison-stem { background: var(--comparison-color); }
 .comparison-marker { position: absolute; top: 5px; left: calc(var(--comparison-position) - 6px); width: 12px; height: 12px; border-radius: 50%; background: var(--comparison-color); }
 [data-highlighted=true] .comparison-marker { outline: 2px solid var(--comparison-ink); }
-[data-marker=true] .comparison-number { left: calc(var(--comparison-position) + 12px); }
-[data-marker=true] .comparison-value[data-inside=true] .comparison-number { left: auto; right: calc(100% - var(--comparison-position) + 12px); background: var(--comparison-paper); padding: 0 2px; }
 .comparison-missing { padding-left: 8px; font: 10px var(--comparison-mono); color: var(--comparison-muted); }
 [data-mirrored=true] > .comparison-missing { margin-left: auto; padding: 0 8px 0 0; }
 .comparison-axis { position: relative; height: 28px; margin-top: 8px; font: 10px var(--comparison-mono); color: var(--comparison-muted); }
@@ -70,7 +89,8 @@ tr:hover .comparison-tooltip, tr:focus-within .comparison-tooltip { display: blo
 .comparison[data-mirrored=false] .comparison-cell, .comparison[data-mirrored=false] .comparison-name button { min-height: 38px; }
 .comparison[data-animated=true] .comparison-bar, .comparison[data-animated=true] .comparison-range, .comparison[data-animated=true] .comparison-stem { animation: comparison-grow .7s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(min(var(--comparison-order) * 65ms, 260ms) + 100ms); transition: width .5s, left .5s, right .5s; }
 .comparison[data-animated=true] .comparison-marker { animation: comparison-pop .35s ease-out both; animation-delay: calc(min(var(--comparison-order) * 65ms, 260ms) + 600ms); transition: left .5s; }
-.comparison[data-animated=true] .comparison-number { animation: comparison-label .4s both; animation-delay: calc(min(var(--comparison-order) * 65ms, 260ms) + 550ms); transition: left .5s, right .5s; }
+.comparison[data-animated=true] .comparison-number { animation: comparison-label .4s both; animation-delay: calc(min(var(--comparison-order) * 65ms, 260ms) + 550ms); }
+.comparison[data-animated=true] .comparison-label { transition: left .5s, right .5s; }
 @keyframes comparison-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes comparison-pop { from { transform: scale(0); } to { transform: scale(1); } }
 @keyframes comparison-label { from { opacity: 0; } to { opacity: 1; } }
@@ -78,7 +98,7 @@ tr:hover .comparison-tooltip, tr:focus-within .comparison-tooltip { display: blo
 @media (max-width: 760px) {
     .comparison-chart tr { column-gap: 12px; }
     .comparison-chart .comparison-name { font-size: 12px; }
-    .comparison-number { font-size: 11px; }
+    .comparison-label { font-size: 11px; --visible-upper-width: 0ch; }
     .comparison-upper { display: none; }
 }
 @media (max-width: 600px) {
@@ -94,19 +114,10 @@ tr:hover .comparison-tooltip, tr:focus-within .comparison-tooltip { display: blo
     .comparison[data-mirrored=false] .comparison-chart tr { grid-template-columns: 105px minmax(0,1fr); }
     .comparison[data-mirrored=false] .comparison-chart { padding-right: 35px; }
     .comparison-axis > span:not([data-edge]) { display: none; }
-    .comparison-number { font-size: 10px; }
+    .comparison-label { font-size: 10px; }
 }
-[data-highlighted=true] .comparison-cell:not([data-marker=true]) .comparison-value[data-inside=true] .comparison-number { color: var(--comparison-highlight-foreground); }
 [data-mirrored=true][data-marker=true] .comparison-stem { left: auto; right: 0; transform-origin: right; }
 [data-mirrored=true][data-marker=true] .comparison-marker { left: auto; right: calc(var(--comparison-position) - 6px); }
-[data-mirrored=true][data-marker=true] .comparison-number { left: auto; right: calc(var(--comparison-position) + 12px); }
-[data-mirrored=true][data-marker=true] .comparison-value[data-inside=true] .comparison-number { right: auto; left: calc(100% - var(--comparison-position) + 12px); }
-@media (max-width: 760px) {
-    .comparison-cell:not([data-marker=true]) .comparison-value[data-compact-inside=true] .comparison-number { left: auto; right: calc(100% - var(--comparison-upper) + 8px); }
-    .comparison-cell[data-mirrored=true]:not([data-marker=true]) .comparison-value[data-compact-inside=true] .comparison-number { right: auto; left: calc(100% - var(--comparison-upper) + 8px); }
-    [data-highlighted=true] .comparison-cell:not([data-marker=true]) .comparison-value[data-compact-inside=true] .comparison-number { color: var(--comparison-highlight-foreground); }
-    [data-reference=true] .comparison-cell:not([data-marker=true]) .comparison-value[data-compact-inside=true] .comparison-number { color: var(--comparison-paper); }
-}
 @media (max-width: 600px) {
     .comparison[data-single=true][data-mirrored=true] .comparison-chart tr { grid-template-columns: minmax(0, 1fr); }
 }
