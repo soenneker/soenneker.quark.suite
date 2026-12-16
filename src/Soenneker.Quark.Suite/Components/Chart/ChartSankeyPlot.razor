@@ -5,12 +5,16 @@
 }
 else
 {
-    <svg viewBox="0 0 800 320" class="w-full" role="group" aria-label="@(AriaLabel ?? "Sankey chart")">
+    @if (Animate ?? Options.Animate)
+    {
+        <ChartAnimationStyles />
+    }
+    <svg viewBox="0 0 800 320" class="w-full" data-chart-motion="@((Animate ?? Options.Animate) ? "sankey" : null)" role="group" aria-label="@(AriaLabel ?? "Sankey chart")">
         @foreach (var link in _links)
         {
             var flow = link.Flow;
             var description = $"{flow.Source} to {flow.Target}: {Options.FormatValue(flow.Value)}";
-            <path d="@link.Path" stroke="@Color(link.Depth)" stroke-width="@link.Width" opacity=".35" fill="none" role="img" tabindex="0" aria-label="@description"><title>@description</title></path>
+            <path pathLength="1" d="@link.Path" stroke="@Color(link.Depth)" stroke-width="@link.Width" opacity=".35" fill="none" role="img" tabindex="0" aria-label="@description"><title>@description</title></path>
         }
         @foreach (var node in _nodes)
         {
@@ -23,6 +27,13 @@ else
 
 @code {
     [Parameter] public IReadOnlyList<ChartFlow> Flows { get; set; } = [];
+    /// <summary>
+    /// Gets or sets whether to animate the chart entrance.
+    /// When omitted, the chart uses <see cref="ChartOptions.Animate"/>.
+    /// </summary>
+    [Parameter]
+    public bool? Animate { get; set; }
+
     [Parameter] public ChartOptions Options { get; set; } = ChartOptions.Default;
     [Parameter] public string? AriaLabel { get; set; }
     private string Color(int depth) => Options.Palette.Count == 0 ? "var(--series-1)" : Options.Palette[depth % Options.Palette.Count];

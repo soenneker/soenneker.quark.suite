@@ -26,7 +26,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
 @inject IChartScrollInterop ChartScrollInterop
 
 <div @ref="_scrollElement" @attributes="BuildAttributes()" @onpointerleave="HoverEvents.ClearCallback" aria-busy="@(IsLoading ? "true" : "false")"
-     data-radial-animated="@(IsRadial && Options.Animate ? "true" : "false")"
+     data-radial-animated="@(IsRadial && AnimationEnabled ? "true" : "false")"
      data-scroll-enabled="@(RealtimeScrollingEnabled ? "true" : "false")" data-scroll-paused="@(ScrollPaused ? "true" : "false")"
      data-scroll-version="@_geometryVersion" data-scroll-duration="@F(Options.RealtimeScrollDuration.TotalMilliseconds, ref _scrollDurationText)"
      data-scroll-x-min="@F(_xMinimum, ref _scrollXMinimumText)" data-scroll-x-max="@F(_xMaximum, ref _scrollXMaximumText)"
@@ -51,7 +51,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     }
     else if (IsSpecialized)
     {
-        <SpecializedChart XValues="XValues" IsSeriesHidden="IsSeriesHidden" Type="Type" Labels="Labels" Series="Series" Candles="Candles" Boxes="Boxes" Flows="Flows" Options="Options" AriaLabel="@AriaLabel" />
+        <SpecializedChart XValues="XValues" IsSeriesHidden="IsSeriesHidden" Type="Type" Labels="Labels" Series="Series" Candles="Candles" Boxes="Boxes" Flows="Flows" Options="Options" Animate="AnimationEnabled" AriaLabel="@AriaLabel" />
     }
     else if (_stackExceedsRange)
     {
@@ -64,6 +64,10 @@ data requires proportional horizontal spacing instead of categorical spacing.
     else
     {
         <div class="quark-chart-stage relative min-h-40 w-full" style="@StageStyle">
+            @if (AnimationEnabled)
+            {
+                <ChartAnimationStyles />
+            }
             <svg viewBox="@ViewBox" role="group" aria-label="@(AriaLabel ?? "Chart")" preserveAspectRatio="xMidYMid meet" class="h-full w-full overflow-visible">
                 <ChartRenderBoundary Version="_geometryVersion">
                     <defs>
@@ -105,29 +109,31 @@ data requires proportional horizontal spacing instead of categorical spacing.
                         var cy = Options.Height / 2;
                         var radius = Math.Max(1, Math.Min(Options.Width, Options.Height) / 2 - 18);
 
-                        @for (var index = VisibleStart; index <= VisibleEnd; index++)
-                        {
-                            var value = RadialValue(index);
-                            var sweep = total <= 0 ? 0 : (value / scale) / total * 360;
-                            var sliceIndex = index;
-
-                            if (sweep > 0)
+                        <g data-chart-motion="@(AnimationEnabled ? "sweep" : null)">
+                            @for (var index = VisibleStart; index <= VisibleEnd; index++)
                             {
-                                var path = ArcPath(cx, cy, radius, angle, sweep, Type == ChartType.Donut ? radius * (1 - Math.Clamp(Options.DonutThickness, 0.08, 0.92)) : 0);
-                                var events = GetItemEvents(sliceIndex, -2);
-                                var hover = events.Hover;
-                                <path @key="sliceIndex" d="@path" data-radial-geometry="@($"{F(cx)} {F(cy)} {F(radius)} {F(angle)} {F(sweep)} {F(Type == ChartType.Donut ? radius * (1 - Math.Clamp(Options.DonutThickness, 0.08, 0.92)) : 0)}")" fill="@SliceFill(sliceIndex)" fill-opacity="@F(Series[0].FillOpacity)" class="@AnimationClass" data-slot="chart-slice" tabindex="0" role="button" aria-label="@SliceAriaLabel(sliceIndex)" @onpointerenter="hover" @onpointerdown="hover" @onfocus="hover" @onblur="HoverEvents.ClearCallback" @onkeydown="events.KeyDown" @onclick="events.Click"/>
+                                var value = RadialValue(index);
+                                var sweep = total <= 0 ? 0 : (value / scale) / total * 360;
+                                var sliceIndex = index;
+
+                                if (sweep > 0)
+                                {
+                                    var path = ArcPath(cx, cy, radius, angle, sweep, Type == ChartType.Donut ? radius * (1 - Math.Clamp(Options.DonutThickness, 0.08, 0.92)) : 0);
+                                    var events = GetItemEvents(sliceIndex, -2);
+                                    var hover = events.Hover;
+                                    <path @key="sliceIndex" d="@path" data-radial-geometry="@($"{F(cx)} {F(cy)} {F(radius)} {F(angle)} {F(sweep)} {F(Type == ChartType.Donut ? radius * (1 - Math.Clamp(Options.DonutThickness, 0.08, 0.92)) : 0)}")" fill="@SliceFill(sliceIndex)" fill-opacity="@F(Series[0].FillOpacity)" class="quark-chart-mark" data-slot="chart-slice" tabindex="0" role="button" aria-label="@SliceAriaLabel(sliceIndex)" @onpointerenter="hover" @onpointerdown="hover" @onfocus="hover" @onblur="HoverEvents.ClearCallback" @onkeydown="events.KeyDown" @onclick="events.Click"/>
+                                }
+
+                                angle += sweep;
                             }
 
-                            angle += sweep;
-                        }
+                            @if (HasOtherSlice && angle < 270 && total > 0)
+                            {
+                                var otherPath = ArcPath(cx, cy, radius, angle, 270 - angle, Type == ChartType.Donut ? radius * (1 - Math.Clamp(Options.DonutThickness, 0.08, 0.92)) : 0);
+                                <path d="@otherPath" fill="currentColor" fill-opacity="0.35" data-slot="chart-other-slice" role="img" aria-label="@($"Other: {PointCount - VisibleEnd - 1} values; inspect the data table for individual values")"><title>Other</title></path>
+                            }
 
-                        @if (HasOtherSlice && angle < 270 && total > 0)
-                        {
-                            var otherPath = ArcPath(cx, cy, radius, angle, 270 - angle, Type == ChartType.Donut ? radius * (1 - Math.Clamp(Options.DonutThickness, 0.08, 0.92)) : 0);
-                            <path d="@otherPath" fill="currentColor" fill-opacity="0.35" data-slot="chart-other-slice" role="img" aria-label="@($"Other: {PointCount - VisibleEnd - 1} values; inspect the data table for individual values")"><title>Other</title></path>
-                        }
-
+                        </g>
                         @if (Type == ChartType.Donut && DonutContent is not null)
                         {
                             <foreignObject x="@(cx - radius * 0.48)" y="@(cy - radius * 0.25)" width="@(radius * 0.96)" height="@(radius * 0.5)" class="quark-chart-donut-content pointer-events-none overflow-visible">
@@ -220,6 +226,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
                                 @if (seriesType == ChartType.Bar)
                                 {
                                     int position = barPosition++;
+                                    var barOrigin = AnimationEnabled ? $"transform-origin:0 {F(ValueY(Math.Clamp(0, _minimum, _maximum)))}px" : null;
                                     @for (var index = VisibleStart; index <= VisibleEnd; index++)
                                     {
                                         var value = ValueAt(series, index);
@@ -230,47 +237,49 @@ data requires proportional horizontal spacing instead of categorical spacing.
                                             var events = GetItemEvents(currentIndex, currentSeries);
                                             var hover = events.Hover;
                                             var press = events.Press;
-                                            <rect x="@F(bar.X)" y="@F(bar.Y)" width="@F(bar.Width)" height="@F(bar.Height)" rx="@F(Math.Min(Options.BarRadius, bar.Width / 2))" fill="@SeriesFill(currentSeries)" fill-opacity="@F(series.FillOpacity)" class="@AnimationClass" data-slot="chart-bar" tabindex="0" role="button" aria-label="@PointAriaLabel(currentSeries, currentIndex, value.Value)" @onpointerenter="hover" @onpointerdown="press" @onpointerup="events.Complete" @onpointercancel="(_cachedCancelRangeSelectionDelegate ??= CancelRangeSelection)" @onpointerdown:preventDefault="Options.EnableRangeSelection" @onfocus="events.Focus" @onblur="HoverEvents.ClearCallback" @onkeydown="events.KeyDown" @onclick="events.Click"/>
+                                            <rect x="@F(bar.X)" y="@F(bar.Y)" width="@F(bar.Width)" height="@F(bar.Height)" rx="@F(Math.Min(Options.BarRadius, bar.Width / 2))" fill="@SeriesFill(currentSeries)" fill-opacity="@F(series.FillOpacity)" class="quark-chart-mark" data-slot="chart-bar" data-chart-motion="@(AnimationEnabled ? "bar" : null)" style="@barOrigin" tabindex="0" role="button" aria-label="@PointAriaLabel(currentSeries, currentIndex, value.Value)" @onpointerenter="hover" @onpointerdown="press" @onpointerup="events.Complete" @onpointercancel="(_cachedCancelRangeSelectionDelegate ??= CancelRangeSelection)" @onpointerdown:preventDefault="Options.EnableRangeSelection" @onfocus="events.Focus" @onblur="HoverEvents.ClearCallback" @onkeydown="events.KeyDown" @onclick="events.Click"/>
                                         }
                                     }
                                 }
                                 else if (seriesType == ChartType.Line || seriesType == ChartType.Area)
                                 {
-                                    @if (seriesType == ChartType.Area)
-                                    {
-                                        <path d="@AreaPath(currentSeries)" fill="@SeriesFill(currentSeries)" fill-opacity="@F(series.FillOpacity * 0.36)" class="@AnimationClass" data-slot="chart-area" pointer-events="@(Options.EnableRangeSelection ? "none" : null)"/>
-                                    }
-
-                                    <path d="@LinePath(currentSeries)" fill="none" stroke="@color" stroke-width="@F(series.StrokeWidth)" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="@AnimationClass" data-slot="chart-line" pointer-events="@(Options.EnableRangeSelection ? "none" : null)"/>
-
-                                    @if (ShouldRenderAnyMarkers(series))
-                                    {
-                                        @if (_scrollHistory is not null && (series.ShowPoints ?? Options.ShowPoints))
+                                    <g data-chart-motion="@(AnimationEnabled ? "trace" : null)">
+                                        @if (seriesType == ChartType.Area)
                                         {
-                                            @foreach (var sample in _scrollHistory.Samples[currentSeries])
+                                            <path d="@AreaPath(currentSeries)" fill="@SeriesFill(currentSeries)" fill-opacity="@F(series.FillOpacity * 0.36)" class="quark-chart-mark" data-slot="chart-area" pointer-events="@(Options.EnableRangeSelection ? "none" : null)"/>
+                                        }
+
+                                        <path d="@LinePath(currentSeries)" fill="none" stroke="@color" stroke-width="@F(series.StrokeWidth)" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" class="quark-chart-mark" data-slot="chart-line" pointer-events="@(Options.EnableRangeSelection ? "none" : null)"/>
+
+                                        @if (ShouldRenderAnyMarkers(series))
+                                        {
+                                            @if (_scrollHistory is not null && (series.ShowPoints ?? Options.ShowPoints))
                                             {
-                                                if (sample.X >= _xMinimum)
-                                                    break;
-                                                if (sample.Value is { } outgoingValue)
+                                                @foreach (var sample in _scrollHistory.Samples[currentSeries])
                                                 {
-                                                    var outgoingX = PlotLeft + ChartNumberFormatting.Fraction(sample.X, _xMinimum, _xMaximum) * PlotWidth;
-                                                    <circle cx="@F(outgoingX)" cy="@F(ValueY(outgoingValue))" r="@F(Options.PointRadius)" fill="@Options.PointFill" stroke="@color" stroke-width="2" vector-effect="non-scaling-stroke" class="pointer-events-none" data-slot="chart-scroll-point" aria-hidden="true"/>
+                                                    if (sample.X >= _xMinimum)
+                                                        break;
+                                                    if (sample.Value is { } outgoingValue)
+                                                    {
+                                                        var outgoingX = PlotLeft + ChartNumberFormatting.Fraction(sample.X, _xMinimum, _xMaximum) * PlotWidth;
+                                                        <circle cx="@F(outgoingX)" cy="@F(ValueY(outgoingValue))" r="@F(Options.PointRadius)" fill="@Options.PointFill" stroke="@color" stroke-width="2" vector-effect="non-scaling-stroke" class="pointer-events-none" data-slot="chart-scroll-point" aria-hidden="true"/>
+                                                    }
+                                                }
+                                            }
+                                            @for (var index = FirstMarkerIndex(series); index <= VisibleEnd; index++)
+                                            {
+                                                var value = ValueAt(series, index);
+                                                if (value is not null && ShouldRenderMarker(series, index))
+                                                {
+                                                    var currentIndex = index;
+                                                    var events = GetItemEvents(currentIndex, currentSeries);
+                                                var hover = events.Hover;
+                                                    var press = events.Press;
+                                                    <circle cx="@F(CategoryCenter(index))" cy="@F(ValueY(value.Value))" r="@F(Options.PointRadius)" fill="@Options.PointFill" stroke="@color" stroke-width="2" vector-effect="non-scaling-stroke" class="@(RealtimeScrollingEnabled ? "quark-chart-point cursor-pointer outline-none" : "quark-chart-point cursor-pointer outline-none transition-colors")" tabindex="0" role="button" aria-label="@PointAriaLabel(currentSeries, currentIndex, value.Value)" @onpointerenter="hover" @onpointerdown="press" @onpointerup="events.Complete" @onpointercancel="(_cachedCancelRangeSelectionDelegate ??= CancelRangeSelection)" @onpointerdown:preventDefault="Options.EnableRangeSelection" @onfocus="events.Focus" @onblur="HoverEvents.ClearCallback" @onkeydown="events.KeyDown" @onclick="events.Click"/>
                                                 }
                                             }
                                         }
-                                        @for (var index = FirstMarkerIndex(series); index <= VisibleEnd; index++)
-                                        {
-                                            var value = ValueAt(series, index);
-                                            if (value is not null && ShouldRenderMarker(series, index))
-                                            {
-                                                var currentIndex = index;
-                                                var events = GetItemEvents(currentIndex, currentSeries);
-                                            var hover = events.Hover;
-                                                var press = events.Press;
-                                                <circle cx="@F(CategoryCenter(index))" cy="@F(ValueY(value.Value))" r="@F(Options.PointRadius)" fill="@Options.PointFill" stroke="@color" stroke-width="2" vector-effect="non-scaling-stroke" class="@(RealtimeScrollingEnabled ? "quark-chart-point cursor-pointer outline-none" : "quark-chart-point cursor-pointer outline-none transition-colors")" tabindex="0" role="button" aria-label="@PointAriaLabel(currentSeries, currentIndex, value.Value)" @onpointerenter="hover" @onpointerdown="press" @onpointerup="events.Complete" @onpointercancel="(_cachedCancelRangeSelectionDelegate ??= CancelRangeSelection)" @onpointerdown:preventDefault="Options.EnableRangeSelection" @onfocus="events.Focus" @onblur="HoverEvents.ClearCallback" @onkeydown="events.KeyDown" @onclick="events.Click"/>
-                                            }
-                                        }
-                                    }
+                                    </g>
                                 }
                             }
                         }
@@ -504,7 +513,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
         await previous;
         if (_scrollDisposed.Read())
             return;
-        if (!IsLoading && (RealtimeScrollingEnabled || IsRadial && Options.Animate))
+        if (!IsLoading && (RealtimeScrollingEnabled || IsRadial && AnimationEnabled))
         {
             if (!_scrollDisposed.Read() && !_scrollAttached.Value)
             {
@@ -581,6 +590,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     private ChartOverlayContext? _overlayContext;
     private RenderFragment? _legendContent;
     private int _pointCount;
+    private bool _renderedAnimationEnabled;
     private int _geometryVersion;
     private long _calculatedDataVersion;
     private double _radialTotal;
@@ -651,6 +661,13 @@ data requires proportional horizontal spacing instead of categorical spacing.
     /// </summary>
     [Parameter]
     public ChartOptions Options { get; set; } = ChartOptions.Default;
+
+    /// <summary>
+    /// Gets or sets whether to animate the chart entrance and pie or donut value changes.
+    /// When omitted, the chart uses <see cref="ChartOptions.Animate"/>.
+    /// </summary>
+    [Parameter]
+    public bool? Animate { get; set; }
 
     /// <summary>
     /// Gets or sets arbitrary content rendered above the legend and plot area.
@@ -745,7 +762,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     private int TickCount => _tickValues.Length;
     private string ViewBox => _viewBox;
     private string StageStyle => _stageStyle;
-    private string AnimationClass => Options.Animate ? "quark-chart-mark animate-in fade-in zoom-in-95 duration-500" : "quark-chart-mark";
+    private bool AnimationEnabled => Animate ?? Options.Animate;
     private (double Total, double Scale) GetRadialWeights()
     {
         if (double.IsFinite(_radialTotal)) return (_radialTotal, 1);
@@ -863,12 +880,14 @@ data requires proportional horizontal spacing instead of categorical spacing.
             _renderedAriaLabel = AriaLabel;
             Recalculate();
         }
-        else if (!Equals(_renderedDonutContent, DonutContent) || !string.Equals(_renderedAriaLabel, AriaLabel, StringComparison.Ordinal))
+        else if (_renderedAnimationEnabled != AnimationEnabled || !Equals(_renderedDonutContent, DonutContent) || !string.Equals(_renderedAriaLabel, AriaLabel, StringComparison.Ordinal))
         {
             _renderedDonutContent = DonutContent;
             _renderedAriaLabel = AriaLabel;
             IncrementGeometryVersion();
         }
+
+        _renderedAnimationEnabled = AnimationEnabled;
     }
 
     protected override void ApplyDefaultParameters()

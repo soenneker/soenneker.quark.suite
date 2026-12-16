@@ -22,7 +22,7 @@
 }
 @if (Type == ChartType.Sankey)
 {
-    <ChartSankeyPlot Flows="Flows" Options="Options" AriaLabel="@AriaLabel" />
+    <ChartSankeyPlot Flows="Flows" Options="Options" Animate="Animate" AriaLabel="@AriaLabel" />
 }
 else if (totals is null)
 {
@@ -34,7 +34,11 @@ else if (!hasData)
 }
 else
 {
-    <svg viewBox="0 0 800 320" class="w-full" role="group" aria-label="@(AriaLabel ?? "Chart data")">
+    @if (Animate ?? Options.Animate)
+    {
+        <ChartAnimationStyles />
+    }
+    <svg viewBox="0 0 800 320" class="w-full" data-chart-motion="@((Animate ?? Options.Animate) ? Type.Name.ToLowerInvariant() : null)" role="group" aria-label="@(AriaLabel ?? "Chart data")">
         @if (Type == ChartType.Scatter || Type == ChartType.Bubble)
         {
             var (xmin, ymin, largest) = points[0].Point;
@@ -138,7 +142,7 @@ else
             foreach (var c in cells)
             {
                 var description = $"{Series[indices[c.Row]].Name}, {Label(c.Col)}: {Options.FormatValue(c.Value)}";
-                <rect x="@ChartNumberFormatting.Format(120+c.Col*w)" y="@ChartNumberFormatting.Format(20+c.Row*h)" width="@ChartNumberFormatting.Format(w)" height="@ChartNumberFormatting.Format(h)" stroke="var(--background)" fill="@Color(0)" fill-opacity="@ChartNumberFormatting.Format(.12+.88*ChartNumberFormatting.Fraction(c.Value,lo,hi))" tabindex="0" role="img" aria-label="@description"><title>@description</title></rect>
+                <rect style="@MotionStyle(c.Col + c.Row, columns + indices.Length - 1)" x="@ChartNumberFormatting.Format(120+c.Col*w)" y="@ChartNumberFormatting.Format(20+c.Row*h)" width="@ChartNumberFormatting.Format(w)" height="@ChartNumberFormatting.Format(h)" stroke="var(--background)" fill="@Color(0)" fill-opacity="@ChartNumberFormatting.Format(.12+.88*ChartNumberFormatting.Fraction(c.Value,lo,hi))" tabindex="0" role="img" aria-label="@description"><title>@description</title></rect>
             }
         }
         else if (Type == ChartType.Treemap || Type == ChartType.Funnel)
@@ -189,7 +193,7 @@ else
                     var b = 280 * (cells[Math.Min(i+1,cells.Count-1)].Value/max);
                     var top = 12 + i*h;
                     var description = $"{Label(stage.Col)}: {Options.FormatValue(stage.Value)}";
-                    <polygon points="@Coords(485-a,top,485+a,top,485+b,top+h,485-b,top+h)" fill="@Color(i)" stroke="var(--background)" tabindex="0" role="img" aria-label="@description"><title>@description</title></polygon>
+                    <polygon style="@MotionStyle(i, cells.Count)" points="@Coords(485-a,top,485+a,top,485+b,top+h,485-b,top+h)" fill="@Color(i)" stroke="var(--background)" tabindex="0" role="img" aria-label="@description"><title>@description</title></polygon>
                     <ChartSvgLabel X="8" Y="@(top+h/2)" Anchor="start" Text="@description" />
                 }
             }
@@ -233,7 +237,7 @@ else
                     (low,high) = (start,end);
                     description = $"{name}: change {Options.FormatValue(cells[i].Value)}, total {Options.FormatValue(end)}";
                 }
-                <g tabindex="0" role="img" aria-label="@description">
+                <g style="@MotionStyle(i, count, Y(box ? boxes[i].Median : start))" tabindex="0" role="img" aria-label="@description">
                     <title>@description</title>
                     @if (box || candle)
                     {
@@ -257,6 +261,14 @@ else
 
 @code {
     [Parameter, EditorRequired] public Func<int,bool> IsSeriesHidden { get; set; } = default!;
+
+    private string? MotionStyle(int index, int count, double? origin = null)
+    {
+        if (!(Animate ?? Options.Animate)) return null;
+        var delay = Math.Min(index * 60L, 360L * index / Math.Max(1, count - 1));
+        return origin is null ? $"--chart-delay:{delay}ms" : $"--chart-delay:{delay}ms;transform-origin:0 {ChartNumberFormatting.Format(origin.Value)}px";
+    }
+
     [Parameter] public ChartType Type { get; set; } = ChartType.Scatter;
     [Parameter] public IReadOnlyList<double>? XValues { get; set; }
     [Parameter] public IReadOnlyList<string> Labels { get; set; } = [];
@@ -264,6 +276,13 @@ else
     [Parameter] public IReadOnlyList<ChartCandle> Candles { get; set; } = [];
     [Parameter] public IReadOnlyList<ChartBox> Boxes { get; set; } = [];
     [Parameter] public IReadOnlyList<ChartFlow> Flows { get; set; } = [];
+    /// <summary>
+    /// Gets or sets whether to animate the chart entrance.
+    /// When omitted, the chart uses <see cref="ChartOptions.Animate"/>.
+    /// </summary>
+    [Parameter]
+    public bool? Animate { get; set; }
+
     [Parameter] public ChartOptions Options { get; set; } = ChartOptions.Default;
     [Parameter] public string? AriaLabel { get; set; }
 

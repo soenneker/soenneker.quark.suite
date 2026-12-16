@@ -18,6 +18,10 @@
     }
 }
 
+@if (Animate)
+{
+    <ChartAnimationStyles />
+}
 <figure class="m-0" aria-label="@Caption">
     <figcaption class="font-mono text-xs">@Caption</figcaption>
     <div class="flex flex-wrap justify-end gap-2">
@@ -47,7 +51,7 @@
                             <div class="relative max-w-16 flex-1">
                                 @if (index < series.Values.Count && series.Values[index] is double value && double.IsFinite(value) && value > 0)
                                 {
-                                    <div class="absolute bottom-0 w-full" style="height:@PositionOf(value);background:@ColorFor(series)" title="@($"{Labels[index]} · {series.Name}: {Format(value)}")"><b class="absolute bottom-full left-1/2 -translate-x-1/2 whitespace-nowrap pb-1 font-mono text-xs font-bold">@Format(value)</b></div>
+                                    <div class="absolute bottom-0 w-full" data-chart-motion="@(Animate ? "log-bar" : null)" style="height:@PositionOf(value);background:@ColorFor(series)" title="@($"{Labels[index]} · {series.Name}: {Format(value)}")"><b class="absolute bottom-full left-1/2 -translate-x-1/2 whitespace-nowrap pb-1 font-mono text-xs font-bold">@Format(value)</b></div>
                                 }
                             </div>
                         }
@@ -60,6 +64,9 @@
 </figure>
 
 @code {
+    /// <summary>Gets or sets whether bars animate on entry. Defaults to true.</summary>
+    [Parameter] public bool Animate { get; set; } = true;
+
     [Parameter] public string Caption { get; set; } = "Logarithmic comparison";
     [Parameter] public IReadOnlyList<string> Labels { get; set; } = [];
     [Parameter] public IReadOnlyList<string> Descriptions { get; set; } = [];

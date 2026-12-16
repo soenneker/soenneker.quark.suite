@@ -146,7 +146,7 @@ public sealed class ChartOptions
     public bool Stacked { get; init; }
 
     /// <summary>
-    /// Gets whether chart marks use the built-in entrance transition and pie and donut slices animate between values. The default is <see langword="true"/>.
+    /// Gets whether all chart types animate on entry and pie and donut slices animate between values. The default is <see langword="true"/>.
     /// </summary>
     /// <remarks>User preferences for reduced motion are respected regardless of this value.</remarks>
     public bool Animate { get; init; } = true;

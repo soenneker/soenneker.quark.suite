@@ -18,6 +18,49 @@ public sealed class ChartRenderTests : BunitContext
     private static readonly string[] Labels = ["Jan", "Feb", "Mar"];
 
     [Test]
+    public void Mixed_chart_grows_bars_from_zero_and_traces_the_line_with_its_points()
+    {
+        ChartSeries[] series =
+        [
+            new("Change", new double[] { 3, -2, 4 }) { Type = ChartType.Bar },
+            new("Trend", new double[] { 2, 2, 2 }) { Type = ChartType.Line }
+        ];
+        var chart = Render<Chart>(p => p.Add(c => c.Series, series).Add(c => c.Labels, Labels)
+            .Add(c => c.Options, new ChartOptions { ShowPoints = true }));
+
+        var bars = chart.FindAll("[data-chart-motion='bar']");
+        bars.Should().HaveCount(3);
+        var baseline = bars[1].GetAttribute("y");
+        bars.Select(b => b.GetAttribute("style")).Should().OnlyContain(style => style == $"transform-origin:0 {baseline}px");
+        chart.FindAll("[data-chart-motion='trace'] [data-slot='chart-line']").Should().ContainSingle();
+        chart.FindAll("[data-chart-motion='trace'] .quark-chart-point").Should().HaveCount(3);
+    }
+
+    [Test]
+    public void Animation_can_override_options_and_change_without_new_data()
+    {
+        ChartSeries[] series = [new("A", new double[] { 2, 4, 6 })];
+        var options = new ChartOptions { Animate = false };
+        foreach (var type in new[] { ChartType.Line, ChartType.Bar, ChartType.Area, ChartType.Pie, ChartType.Donut, ChartType.Heatmap, ChartType.Sankey })
+        {
+            var chart = Render<Chart>(p => p.Add(c => c.Type, type).Add(c => c.Series, series)
+                .Add(c => c.Labels, Labels).Add(c => c.Options, options).Add(c => c.Flows, new ChartFlow[] { new("A", "B", 4) }));
+            chart.FindAll("[data-chart-motion]").Should().BeEmpty();
+            chart.Render(p => p.Add(c => c.Animate, true));
+            var motion = type == ChartType.Bar ? "bar" : type == ChartType.Line || type == ChartType.Area ? "trace"
+                : type == ChartType.Pie || type == ChartType.Donut ? "sweep" : type.Name.ToLowerInvariant();
+            chart.Find($"[data-chart-motion='{motion}']").Should().NotBeNull();
+            chart.Render(p => p.Add(c => c.Animate, false));
+            chart.FindAll("[data-chart-motion]").Should().BeEmpty();
+        }
+
+        var grouped = Render<GroupedLogChart>(p => p.Add(c => c.Labels, Labels).Add(c => c.Series, series));
+        grouped.FindAll("[data-chart-motion]").Should().HaveCount(3);
+        grouped.Render(p => p.Add(c => c.Animate, false));
+        grouped.FindAll("[data-chart-motion]").Should().BeEmpty();
+    }
+
+    [Test]
     public void Specialized_charts_render_their_data_geometry()
     {
         ChartSeries[] series = [new("A", new double[] { 2, 4, 6 }) { Points = [new(1, 2, 4), new(5, 7, 16)] }];
@@ -34,6 +77,7 @@ public sealed class ChartRenderTests : BunitContext
                 .Add(c => c.Labels, Labels).Add(c => c.Flows, new ChartFlow[] { new("A", "B", 4), new("B", "C", 4) })
                 .Add(c => c.Candles, new ChartCandle[] { new("Day", 4, 8, 2, 6) })
                 .Add(c => c.Boxes, new ChartBox[] { new("Group", 1, 2, 3, 4, 5) }));
+            chart.Find("svg").GetAttribute("data-chart-motion").Should().Be(type.Name.ToLowerInvariant());
             chart.FindAll($"svg {selector}").Should().HaveCount(count);
             chart.FindAll("svg [tabindex='0'][aria-label]").Should().NotBeEmpty();
             if (type == ChartType.Bubble)
