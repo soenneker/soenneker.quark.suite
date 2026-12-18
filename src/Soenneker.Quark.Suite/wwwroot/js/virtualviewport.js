@@ -110,8 +110,20 @@ function refresh(element, state) {
     }
     const top = contentTop(element, state);
     let target = state.scroller.scrollTop;
-    if (state.follow && state.autoScroll) target = state.keys ? Math.max(0, top + total - state.scroller.clientHeight) : state.scroller.scrollHeight;
-    else if (state.anchor && state.keys) {
+    const position = state.parentScroll && state.scroller.dataset?.threadPosition;
+    if (position && !state.positioned && state.keys?.length) {
+        const index = state.indexes.get(state.scroller.dataset.lastAnchorKey);
+        const end = Math.max(0, top + total - state.scroller.clientHeight);
+        target = position === "start" ? 0 : position === "last-anchor" && index != null
+            ? Math.min(end, top + prefix(state, index)) : end;
+        state.follow = target >= end;
+        state.positioned = true;
+        state.anchor = !state.follow && position === "last-anchor" && index != null
+            ? { key: state.keys[index], offset: 0 } : null;
+    } else if (state.follow && (state.autoScroll || state.autoScrollOnce)) {
+        target = state.keys ? Math.max(0, top + total - state.scroller.clientHeight) : state.scroller.scrollHeight;
+        state.autoScrollOnce = false;
+    } else if (state.anchor && state.keys) {
         const index = (state.indexes.get(state.anchor.key) ?? -1);
         if (index >= 0) target = Math.max(0, top + prefix(state, index) + state.anchor.offset);
     }
@@ -166,6 +178,10 @@ function refresh(element, state) {
     }
     if (state.scroller.scrollTop !== target) state.scroller.scrollTop = target;
     state.expectedTop = state.scroller.scrollTop;
+    if (position && !state.pending) {
+        state.scroller.removeAttribute("data-pending-scroll");
+        state.scroller.removeAttribute("data-autoscrolling");
+    }
     if (state.scrollRequest && requestedRow) {
         const selector = state.scrollRequest.focusSelector;
         if (selector) (requestedRow.matches(selector) ? requestedRow : requestedRow.querySelector(selector))?.focus({ preventScroll: true });
@@ -258,7 +274,9 @@ export function updateViewport(element, receiver, keys, autoScroll, hasOlderItem
 export function jumpToLatest(element) {
     const state = viewportStates.get(element);
     if (!state) return;
+    if (state.parentScroll && state.scroller.dataset?.threadPosition) state.scroller.setAttribute("data-autoscrolling", "");
     state.follow = true;
+    state.autoScrollOnce = true;
     state.anchor = null;
     schedule(element, state);
 }

@@ -1,0 +1,32 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+@using Soenneker.Bradix
+
+<BradixToolbar Orientation="@Orientation" Loop="@Loop" Dir="@Dir"
+    AdditionalAttributes="@BuildAttributes()" ChildContent="@ChildContent" />
+
+@code {
+    [Parameter] public Orientation Orientation { get; set; } = Soenneker.Bradix.Orientation.Horizontal;
+    [Parameter] public bool Loop { get; set; } = true;
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "toolbar";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "inline-flex items-center gap-1 rounded-lg border bg-background p-1 aria-[orientation=vertical]:flex-col", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Orientation);
+        hc.Add(Loop);
+    }
+}

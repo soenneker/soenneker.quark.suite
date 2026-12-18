@@ -9,10 +9,32 @@ function behaviorOrAuto(value) {
 }
 
 function scrollToBottomInternal(element, behavior) {
+  if (behavior === "smooth" && !isAtBottom(element))
+    element.setAttribute?.("data-autoscrolling", "");
   element.scrollTo({
     top: element.scrollHeight,
     behavior: behaviorOrAuto(behavior),
   });
+}
+
+function positionInitially(instance) {
+  const { element } = instance;
+  const position = element.dataset?.threadPosition;
+  if (position === "start") {
+    element.scrollTop = 0;
+  } else {
+    const anchor = position === "last-anchor" && Array.from(element.querySelectorAll("[data-scroll-anchor]"))
+      .findLast(node => node.closest("[data-thread-position]") === element);
+    if (anchor) {
+      const top = element.scrollTop + anchor.getBoundingClientRect().top - element.getBoundingClientRect().top - element.clientTop;
+      element.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+    } else {
+      scrollToBottomInternal(element, position ? "instant" : instance.initial);
+    }
+  }
+  instance.lastScrollTop = element.scrollTop;
+  if (position) instance.following = isAtBottom(element);
+  element.removeAttribute?.("data-pending-scroll");
 }
 
 function notify(instance, next = isAtBottom(instance.element)) {
@@ -58,9 +80,9 @@ export function initialize(element, dotNetRef, initial = "smooth", resize = "smo
   const update = () => {
     instance.frame = 0;
     if (instances.get(element) !== instance) return;
-    if (instance.initialPending || (instance.stickToBottom && instance.following)) {
-      scrollToBottomInternal(element, instance.initialPending ? instance.initial : instance.resize);
-    }
+    if (instance.initialPending) positionInitially(instance);
+    else if (instance.stickToBottom && instance.following)
+      scrollToBottomInternal(element, instance.resize);
     instance.initialPending = false;
     notify(instance);
   };
@@ -73,9 +95,12 @@ export function initialize(element, dotNetRef, initial = "smooth", resize = "smo
     const atBottom = element.scrollHeight - scrollTop - element.clientHeight <= 2;
     if (scrollTop < instance.lastScrollTop - 1) instance.following = false;
     if (atBottom) instance.following = true;
+    if (atBottom || !instance.following) instance.onScrollEnd();
     instance.lastScrollTop = scrollTop;
     notify(instance, atBottom);
   };
+  instance.onScrollEnd = () => element.removeAttribute?.("data-autoscrolling");
+  element.addEventListener("scrollend", instance.onScrollEnd);
   element.addEventListener("scroll", instance.onScroll, { passive: true });
 
   const observeChildren = () => {
@@ -133,6 +158,8 @@ export function dispose(element) {
     return;
   }
 
+  element.removeEventListener("scrollend", instance.onScrollEnd);
+  instance.onScrollEnd();
   element.removeEventListener("scroll", instance.onScroll);
   instance.mutationObserver?.disconnect();
   instance.resizeObserver?.disconnect();

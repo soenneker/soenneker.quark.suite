@@ -1,0 +1,46 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<li data-state="@State.ToString().ToLowerInvariant()" @attributes="BuildAttributes()">
+    <div class="flex items-center gap-2">
+        <span class="flex-1 font-medium">@Label</span>
+        <span role="status" class="text-xs text-muted-foreground">@(StateLabel ?? (State == AiTaskState.AwaitingApproval ? "Awaiting approval" : State.ToString()))</span>
+        @if (OnCancel.HasDelegate && State is AiTaskState.Pending or AiTaskState.Running)
+        {
+            <button type="button" class="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50" @onclick="OnCancel">@CancelLabel</button>
+        }
+    </div>
+    @ChildContent
+</li>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public AiTaskState State { get; set; }
+    [Parameter] public string? StateLabel { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public string CancelLabel { get; set; } = "Cancel";
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "ai-task";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "rounded-md py-2 text-sm data-[state=failed]:text-destructive", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Label);
+        hc.Add(State);
+        hc.Add(StateLabel);
+        hc.Add(OnCancel);
+        hc.Add(CancelLabel);
+    }
+}

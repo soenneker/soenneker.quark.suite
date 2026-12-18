@@ -23,6 +23,16 @@ public sealed class InputInterop : IInputInterop
         _moduleImportUtil = moduleImportUtil;
     }
 
+    public async ValueTask SubmitOtp(ElementReference input, string original, string sanitized, CancellationToken cancellationToken = default)
+    {
+        var linked = _cancellationScope.CancellationToken.Link(cancellationToken, out var source);
+        using (source)
+        {
+            var module = await _moduleImportUtil.GetContentModuleReference(_modulePath, linked);
+            await module.InvokeVoidWithContextAsync("submitOtp", linked, input, original, sanitized);
+        }
+    }
+
     public async ValueTask Initialize(CancellationToken cancellationToken = default)
     {
         var linked = _cancellationScope.CancellationToken.Link(cancellationToken, out var source);

@@ -5,15 +5,15 @@
 <Div Space="Space.Y.Is8" MaxWidth="MaxWidth.Is4xl">
     <Section Space="Space.Y.Is4">
         <DemoSection
-                     Description="A bottom-sticking conversation viewport for stacked message turns."
+                     Description="Open at the latest user turn and follow new replies when at the bottom."
                      Code="@BasicCode"
                      CodeLanguage="razor">
-            <Div  style="width: 674px;" Height='Height.Token("[412px]")'>
-                <Thread>
+            <Div  style="width: 100%; max-width: 674px;" Height='Height.Token("[412px]")'>
+                <Thread DefaultScrollPosition="last-anchor">
                     <ThreadContent>
                         @foreach (var turn in _turns)
                         {
-                            <Message From="@turn.From">
+                            <Message From="@turn.From" ScrollAnchor="@(turn.From == "user")">
                                 <MessageStack>
                                     <MessageContent>
                                         <MessageMarkdown Whitespace="Whitespace.PreLine">@turn.Text</MessageMarkdown>
@@ -47,12 +47,12 @@
     private sealed record ChatTurn(string From, string Text);
 
     private const string BasicCode =
-@"<Div  style=""width: 674px;"" Height='Height.Token(""[412px]"")'>
-    <Thread>
+@"<Div  style=""width: 100%; max-width: 674px;"" Height='Height.Token(""[412px]"")'>
+    <Thread DefaultScrollPosition=""last-anchor"">
         <ThreadContent>
             @foreach (var turn in _turns)
             {
-                <Message From=""@turn.From"">
+                <Message From=""@turn.From"" ScrollAnchor=""@(turn.From == ""user"")"">
                     <MessageStack>
                         <MessageContent>
                             <MessageMarkdown Whitespace=""Whitespace.PreLine"">@turn.Text</MessageMarkdown>

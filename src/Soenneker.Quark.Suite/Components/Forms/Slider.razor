@@ -25,6 +25,12 @@ else
 }
 
 @code {
+    [Parameter] public double MinStepsBetweenThumbs { get; set; }
+    [Parameter] public bool Inverted { get; set; }
+    [Parameter] public bool PreserveThumbOrder { get; set; }
+    [Parameter] public string[]? ThumbLabels { get; set; }
+    [Parameter] public EventCallback<double[]> OnValueCommit { get; set; }
+
     private RenderFragment RenderAutoSaveControl() => @<text>
 @{
     var resolvedValues = GetResolvedValues();
@@ -33,7 +39,8 @@ else
 <BradixSlider Values="resolvedValues"
               Min="@Min"
               Max="@Max"
-              Step="@Step"
+              Step="@Step" Inverted="@Inverted" PreserveThumbOrder="@PreserveThumbOrder"
+              MinStepsBetweenThumbs="@MinStepsBetweenThumbs"
               Name="@Name"
               Disabled="@Disabled"
               Orientation="@Orientation"
@@ -293,8 +300,10 @@ else
     private double ConstrainThumbValue(IReadOnlyList<double> values, int index, double nextValue)
     {
         var normalized = NormalizeValue(nextValue);
-        var minLimit = index > 0 ? values[index - 1] : Min;
-        var maxLimit = index < values.Count - 1 ? values[index + 1] : Max;
+        var gap = Math.Max(0, MinStepsBetweenThumbs * Step);
+        var minLimit = index > 0 ? values[index - 1] + gap : Min;
+        var maxLimit = index < values.Count - 1 ? values[index + 1] - gap : Max;
+        if (minLimit > maxLimit) return values[index];
 
         return Math.Clamp(normalized, minLimit, maxLimit);
     }
@@ -426,6 +435,9 @@ else
             await ParentValidation.NotifyInputChanged(ValidationValue);
         }
 
+        if (OnValueCommit.HasDelegate)
+            await OnValueCommit.InvokeAsync((double[])normalized.Clone());
+
         if (normalized.Length > 0 && OnChange.HasDelegate)
             await OnChange.InvokeIfHasDelegate(CreateChangeEventArgs(normalized[0]));
     }
@@ -436,6 +448,12 @@ else
 
         if (range <= 0)
             return Min;
+
+        if (Inverted)
+        {
+            xFraction = 1 - xFraction;
+            yFraction = 1 - yFraction;
+        }
 
         if (IsVertical)
             return Max - (Math.Clamp(yFraction, 0d, 1d) * range);
@@ -632,6 +650,9 @@ else
 
     private string? ResolveThumbLabel(int index, int totalValues)
     {
+        if (ThumbLabels is not null && index < ThumbLabels.Length && !string.IsNullOrWhiteSpace(ThumbLabels[index]))
+            return ThumbLabels[index];
+
         var label = !string.IsNullOrWhiteSpace(AriaLabel) ? AriaLabel : Label;
         ref var view = ref GetThumbView(index);
         if (view.TotalValues != totalValues || view.SourceLabel != label)
@@ -686,6 +707,8 @@ else
         var value = index < currentValues.Length ? currentValues[index] : Min;
 
         await UpdateValue(index, value, notifyInput: false, notifyChange: true, markTouched: true);
+        if (OnValueCommit.HasDelegate)
+            await OnValueCommit.InvokeAsync((double[])currentValues.Clone());
         _draggingThumbIndex = -1;
         _focusedThumbIndex = index;
         Refresh();
@@ -719,6 +742,11 @@ else
     protected override void ComputeRenderKeyCore(ref HashCode hc)
     {
         base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Inverted);
+        hc.Add(PreserveThumbOrder);
+        hc.Add(MinStepsBetweenThumbs);
+        if (ThumbLabels is not null)
+            foreach (var label in ThumbLabels) hc.Add(label);
         hc.Add(AutoSave);
         hc.Add(AutoSaveDelay);
         hc.Add(ShowAutoSaveStatus);

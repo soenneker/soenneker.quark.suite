@@ -1,0 +1,35 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<div @attributes="BuildAttributes()">
+    <dt class="font-medium text-muted-foreground">@(LabelContent ?? RenderLabel)</dt>
+    <dd class="min-w-0 break-words">@ChildContent</dd>
+</div>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public RenderFragment? LabelContent { get; set; }
+
+    private RenderFragment RenderLabel => builder => builder.AddContent(0, Label);
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "data-list-item";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-4 sm:[&>dd]:col-span-2", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Label);
+        hc.Add(LabelContent);
+    }
+}

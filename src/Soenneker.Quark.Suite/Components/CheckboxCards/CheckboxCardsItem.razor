@@ -1,0 +1,41 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<label data-state="@(Group.Contains(Value) ? "checked" : "unchecked")" @attributes="BuildAttributes()">
+    <input type="checkbox" name="@Group.Name" value="@Value" checked="@Group.Contains(Value)"
+           disabled="@(Disabled || Group.Disabled)" @onchange="Change" />
+    @ChildContent
+</label>
+
+@code {
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public bool Disabled { get; set; }
+
+    [CascadingParameter] private CheckboxCards Group { get; set; } = null!;
+
+    private Task Change(ChangeEventArgs args) => Disabled ? Task.CompletedTask : Group.Change(Value, args.Value is true);
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "checkbox-cards-item";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "flex items-center gap-3 rounded-lg border p-4 text-start text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-accent has-disabled:opacity-50", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Group.Contains(Value));
+        hc.Add(Group.Disabled);
+        hc.Add(Group.Name);
+        hc.Add(Value);
+        hc.Add(Disabled);
+    }
+}

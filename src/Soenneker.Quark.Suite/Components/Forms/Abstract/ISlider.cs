@@ -10,6 +10,21 @@ namespace Soenneker.Quark;
 /// </summary>
 public interface ISlider : IMultipleAutoSaveInput<double, double[]>
 {
+    /// <summary>Minimum distance between adjacent thumbs in steps.</summary>
+    double MinStepsBetweenThumbs { get; set; }
+
+    /// <summary>Reverse the direction of increasing values.</summary>
+    bool Inverted { get; set; }
+
+    /// <summary>Prevent one thumb from crossing another.</summary>
+    bool PreserveThumbOrder { get; set; }
+
+    /// <summary>Accessible names in thumb order.</summary>
+    string[]? ThumbLabels { get; set; }
+
+    /// <summary>Reports all values when an interaction finishes.</summary>
+    EventCallback<double[]> OnValueCommit { get; set; }
+
     /// <summary>
     /// Gets or sets the current value of the slider.
     /// </summary>

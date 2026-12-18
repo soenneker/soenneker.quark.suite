@@ -1,0 +1,44 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+@using Soenneker.Bradix
+
+<BradixToolbarToggleGroup Type="@Type" Disabled="@Disabled" Value="@Value" DefaultValue="@DefaultValue" ValueChanged="@ValueChanged" Values="@Values" DefaultValues="@DefaultValues" ValuesChanged="@ValuesChanged"
+    AdditionalAttributes="@BuildAttributes()" ChildContent="@ChildContent" />
+
+@code {
+    [Parameter] public SelectionMode Type { get; set; } = SelectionMode.Single;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string? DefaultValue { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public IReadOnlyCollection<string>? Values { get; set; }
+    [Parameter] public IEnumerable<string>? DefaultValues { get; set; }
+    [Parameter] public EventCallback<IReadOnlyCollection<string>> ValuesChanged { get; set; }
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "toolbar-toggle-group";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "inline-flex gap-1", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Type);
+        hc.Add(Disabled);
+        hc.Add(Value);
+        hc.Add(DefaultValue);
+        hc.Add(ValueChanged);
+        hc.Add(Values);
+        hc.Add(DefaultValues);
+        hc.Add(ValuesChanged);
+    }
+}

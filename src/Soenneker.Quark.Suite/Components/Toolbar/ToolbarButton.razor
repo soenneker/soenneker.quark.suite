@@ -1,0 +1,32 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+@using Soenneker.Bradix
+
+<BradixToolbarButton Disabled="@Disabled" OnClick="@OnClick"
+    AdditionalAttributes="@BuildAttributes()" ChildContent="@ChildContent" />
+
+@code {
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "toolbar-button";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "inline-flex items-center justify-center rounded-md px-2 py-1 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Disabled);
+        hc.Add(OnClick);
+    }
+}

@@ -139,3 +139,10 @@ export function registerNavigationKeys(element, keys) {
     comboboxKeyHandlers.set(element, onKeyDown);
     element.addEventListener("keydown", onKeyDown);
 }
+
+export function submitOtp(input, original, sanitized) {
+    if (!input?.form || input.disabled || input.readOnly) return;
+    if (input.value !== original && input.value !== sanitized) return;
+    input.value = sanitized;
+    input.form.requestSubmit();
+}

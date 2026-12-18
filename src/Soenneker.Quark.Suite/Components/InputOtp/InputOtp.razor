@@ -90,19 +90,47 @@
     [Parameter]
     public string AutoComplete { get; set; } = "one-time-code";
 
+    /// <summary>Character set: none, numeric, alpha, or alphanumeric.</summary>
+    [Parameter] public string ValidationType { get; set; } = "none";
+
+    /// <summary>Transforms the entire entry before filtering.</summary>
+    [Parameter] public Func<string, string>? SanitizeValue { get; set; }
+
+    /// <summary>Hide characters in the input and visible slots.</summary>
+    [Parameter] public bool Masked { get; set; }
+
+    /// <summary>Reports characters rejected by the character set or pattern.</summary>
+    [Parameter] public EventCallback<string> OnInvalidChange { get; set; }
+
+    /// <summary>Reports a newly completed code.</summary>
+    [Parameter] public EventCallback<string> OnComplete { get; set; }
+
+    /// <summary>Submit the owning form when a new code is complete.</summary>
+    [Parameter] public bool AutoSubmit { get; set; }
+
+    /// <summary>Handles automatic submission in place of native form submission.</summary>
+    [Parameter] public EventCallback<string> OnAutoSubmit { get; set; }
+
     internal string? InputId => Id;
 
-    private string Sanitize(string? value)
+    private string Sanitize(string? value, List<char>? rejected = null)
     {
+        if (SanitizeValue is not null)
+            value = SanitizeValue(value ?? string.Empty);
         if (string.IsNullOrEmpty(value))
             return string.Empty;
 
-        if (string.IsNullOrWhiteSpace(Pattern))
-            return value;
-
-        var regex = GetPatternRegex();
+        var regex = string.IsNullOrWhiteSpace(Pattern) ? null : GetPatternRegex();
+        bool Accepts(char ch) => (ValidationType switch
+        {
+            "numeric" => char.IsAsciiDigit(ch),
+            "alpha" => char.IsAsciiLetter(ch),
+            "alphanumeric" => char.IsAsciiLetterOrDigit(ch),
+            "none" => true,
+            _ => throw new ArgumentException("Unknown OTP validation type.", nameof(ValidationType))
+        }) && (regex is null || regex.IsMatch(stackalloc char[] { ch }));
         var firstInvalid = 0;
-        while (firstInvalid < value.Length && regex.IsMatch(value.AsSpan(firstInvalid, 1)))
+        while (firstInvalid < value.Length && Accepts(value[firstInvalid]))
             firstInvalid++;
 
         if (firstInvalid == value.Length)
@@ -112,9 +140,11 @@
         try
         {
             builder.Append(value.AsSpan(0, firstInvalid));
-            for (var remaining = firstInvalid + 1; remaining < value.Length; remaining++)
-                if (regex.IsMatch(value.AsSpan(remaining, 1)))
+            for (var remaining = firstInvalid; remaining < value.Length; remaining++)
+                if (Accepts(value[remaining]))
                     builder.Append(value[remaining]);
+                else
+                    rejected?.Add(value[remaining]);
             return builder.ToString();
         }
         finally
@@ -155,7 +185,9 @@
         if (Disabled || ReadOnly)
             return;
 
-        var sanitized = Sanitize(value);
+        List<char>? rejected = OnInvalidChange.HasDelegate ? [] : null;
+        var sanitized = Sanitize(value, rejected);
+        bool complete = Length > 0 && sanitized.Length >= Length && sanitized[..Length] != CurrentValue;
 
         if (sanitized.Length > Math.Max(0, Length))
             sanitized = sanitized[..Math.Max(0, Length)];
@@ -166,6 +198,19 @@
         // Publish the value before interop can yield to a newer input event.
         _context = CreateContext(sanitized, focused: true, sanitized.Length);
         await OtpValueChanged.InvokeAsync(sanitized);
+        if (rejected is not null)
+            foreach (var ch in rejected) await OnInvalidChange.InvokeAsync(ch.ToString());
+        if (complete && !_disposed.Value)
+        {
+            await OnComplete.InvokeAsync(sanitized);
+            if (AutoSubmit && !_disposed.Value)
+            {
+                if (OnAutoSubmit.HasDelegate)
+                    await OnAutoSubmit.InvokeAsync(sanitized);
+                else
+                    await InputInterop.SubmitOtp(_inputRef, value, sanitized);
+            }
+        }
         await SyncSelection();
     }
 
@@ -219,11 +264,12 @@
         attributes["data-input-otp"] = "true";
         attributes["data-input-otp-mss"] = _selectionIndexAttribute.Get(selectionIndex);
         attributes["data-input-otp-mse"] = _selectionIndexAttribute.Get(selectionIndex);
-        attributes["type"] = "text";
+        attributes["type"] = Masked ? "password" : "text";
         attributes["autocomplete"] = AutoComplete;
         attributes["dir"] = "ltr";
         attributes["spellcheck"] = "false";
-        attributes["maxlength"] = _lengthAttribute.Get(Math.Max(0, Length));
+        if (SanitizeValue is null)
+            attributes["maxlength"] = _lengthAttribute.Get(Math.Max(0, Length));
 
         if (!string.IsNullOrWhiteSpace(InputMode))
             attributes["inputmode"] = InputMode;
@@ -269,6 +315,7 @@
 
     private InputOtpContext CreateContext(string value, bool focused, int? activeIndex = null)
     {
+        if (Masked) value = new string('\u2022', value.Length);
         int index = Math.Clamp(activeIndex ?? 0, 0, Math.Max(0, Length - 1));
         if (_context.Value == value && _context.Length == Length && _context.Focused == focused && _context.ActiveIndex == index)
             return _context;
@@ -288,6 +335,9 @@
         hc.Add(DefaultOtpValue);
         hc.Add(Length);
         hc.Add(Pattern);
+        hc.Add(Masked);
+        hc.Add(ValidationType);
+        hc.Add(SanitizeValue);
         hc.Add(InputMode);
         hc.Add(AutoComplete);
         hc.Add(Disabled);

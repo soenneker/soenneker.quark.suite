@@ -185,3 +185,47 @@ test('node keyboard movement advances a grid cell and leaves descendant controls
   handleKeyDown(state, { target: node, key: 'ArrowLeft', preventDefault() { prevented++; } });
   assert.equal(calls.length, 1);
 });
+
+test('last anchor opens at the user turn, pauses following, and resumes on demand', () => {
+  const env = environment();
+  const el = env.element;
+  el.dataset = { threadPosition: 'last-anchor' };
+  el.clientTop = 0;
+  el.scrollTop = 0;
+  el.getBoundingClientRect = () => ({ top: 10 });
+  el.querySelectorAll = () => [20, 70].map(top => ({
+    getBoundingClientRect: () => ({ top }), closest: () => el
+  }));
+  const flags = new Set(['data-pending-scroll']);
+  el.setAttribute = name => flags.add(name);
+  el.removeAttribute = name => flags.delete(name);
+  el.scrollTo = ({ top }) => { el.scrollTop = Math.min(top, el.scrollHeight - el.clientHeight); };
+  thread.initialize(el, env.receiver);
+  env.flush();
+  assert.equal(el.scrollTop, 60);
+  assert.equal(flags.size, 0);
+  el.scrollHeight += 100;
+  env.observers[0].callback([]);
+  env.flush();
+  assert.equal(el.scrollTop, 60);
+  thread.scrollToBottom(el);
+  assert.ok(flags.has('data-autoscrolling'));
+  el.listeners.get('scroll')();
+  assert.equal(flags.size, 0);
+  el.scrollHeight += 100;
+  env.observers[0].callback([]);
+  env.flush();
+  assert.equal(el.scrollTop, 300);
+  thread.dispose(el);
+});
+
+test('start position keeps history visible while new content arrives', () => {
+  const env = environment();
+  env.element.dataset = { threadPosition: 'start' };
+  thread.initialize(env.element, env.receiver);
+  env.flush();
+  env.observers[0].callback([]);
+  env.flush();
+  assert.equal(env.element.scrollTop, 0);
+  thread.dispose(env.element);
+});

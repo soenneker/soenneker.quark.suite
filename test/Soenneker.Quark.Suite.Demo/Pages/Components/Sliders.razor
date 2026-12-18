@@ -24,14 +24,15 @@
 
         <Section Space="Space.Y.Is4">
             <DemoSection Title="Range"
-                         Description="@($"Two-thumb range. Current: {RangeMin} - {RangeMax}.")"
+                         Description="@($"Keep the limits at least 10 units apart. Current: {RangeMin} - {RangeMax}.")"
                          Code="@RangeCode"
                          CodeLanguage="razor"
                          PreviewClass="@SliderPreviewClass">
                 <Slider Min="0"
                         Max="100"
                         Step="5"
-                        Values="@_rangeValues"
+                        Values="@_rangeValues" MinStepsBetweenThumbs="2" PreserveThumbOrder="true"
+                        ThumbLabels="@(new[] { "Lower limit", "Upper limit" })"
                         ValuesChanged="HandleRangeValuesChanged"
                         Margin="Margin.OnX.Auto" Width="Width.IsFull" MaxWidth="MaxWidth.IsXs" />
             </DemoSection>
@@ -169,7 +170,8 @@
 @"<Slider Min=""0""
         Max=""100""
         Step=""5""
-        Values=""@_rangeValues""
+        Values=""@_rangeValues"" MinStepsBetweenThumbs=""2"" PreserveThumbOrder=""true""
+        ThumbLabels=""@(new[] { ""Lower limit"", ""Upper limit"" })""
         ValuesChanged=""HandleRangeValuesChanged""
         Margin=""Margin.OnX.Auto"" Width=""Width.IsFull"" MaxWidth=""MaxWidth.IsXs"" />";
 

@@ -1,0 +1,65 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<fieldset disabled="@Disabled" @attributes="BuildAttributes()">
+    @if (Legend is not null)
+    {
+        <legend class="mb-2 text-sm font-medium">@Legend</legend>
+    }
+    <CascadingValue Value="this">@ChildContent</CascadingValue>
+</fieldset>
+
+@code {
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public string? Legend { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string[]? Values { get; set; }
+    [Parameter] public string[]? DefaultValues { get; set; }
+    [Parameter] public EventCallback<string[]> ValuesChanged { get; set; }
+
+    private string[] _selected = [];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _selected = DefaultValues ?? [];
+    }
+
+    private string[] Selection => Values ?? (ValuesChanged.HasDelegate ? [] : _selected);
+    internal bool Contains(string value) => Selection.Contains(value);
+
+    internal async Task Change(string value, bool selected)
+    {
+        if (Disabled || Contains(value) == selected) return;
+        string[] next = selected ? [.. Selection, value] : Selection.Where(item => item != value).ToArray();
+        if (Values is null && !ValuesChanged.HasDelegate) _selected = next;
+        await ValuesChanged.InvokeAsync(next);
+        await RequestRender();
+    }
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "checkbox-cards";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "grid gap-3", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(_selected);
+        hc.Add(Name);
+        hc.Add(Legend);
+        hc.Add(Disabled);
+        hc.Add(Values);
+        hc.Add(DefaultValues);
+        hc.Add(ValuesChanged);
+    }
+}

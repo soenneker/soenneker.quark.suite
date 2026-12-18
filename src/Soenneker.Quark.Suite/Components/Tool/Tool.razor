@@ -1,0 +1,57 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<details data-state="@State.ToString().ToLowerInvariant()" open="@Expanded" @attributes="BuildAttributes()">
+    <summary class="cursor-pointer font-medium">
+        @Name <span class="text-muted-foreground" role="status">@State</span>
+    </summary>
+    @if (Input is not null)
+    {
+        <h4 class="mt-3 font-medium">Input</h4>
+        <pre class="overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3">@Input</pre>
+    }
+    @if (Output is not null)
+    {
+        <h4 class="mt-3 font-medium">Output</h4>
+        <pre class="overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3">@Output</pre>
+    }
+    @if (Error is not null)
+    {
+        <p class="mt-2 text-destructive" role="alert">@Error</p>
+    }
+    @ChildContent
+</details>
+
+@code {
+    [Parameter] public string Name { get; set; } = "Tool";
+    [Parameter] public AiTaskState State { get; set; }
+    [Parameter] public string? Input { get; set; }
+    [Parameter] public string? Output { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Expanded { get; set; }
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "tool";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "rounded-lg border bg-background p-4 text-sm", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Name);
+        hc.Add(State);
+        hc.Add(Input);
+        hc.Add(Output);
+        hc.Add(Error);
+        hc.Add(Expanded);
+    }
+}

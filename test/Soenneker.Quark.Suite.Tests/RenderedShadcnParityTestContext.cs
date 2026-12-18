@@ -437,6 +437,8 @@ public sealed partial class RenderedShadcnParityTests : BunitContext
 
         public ValueTask RegisterTagInputKeys(ElementReference input, string[] delimiters, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 
+        public ValueTask SubmitOtp(ElementReference input, string original, string sanitized, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
         public ValueTask RegisterDigitMask(ElementReference input, string mask, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
         public ValueTask RegisterComboboxKeys(ElementReference input, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
 

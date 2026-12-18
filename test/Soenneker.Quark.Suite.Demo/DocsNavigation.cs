@@ -59,6 +59,7 @@ public static class DocsNavigation
         new("Carousel", ComponentRoute("carousel")),
         new("Chart", ComponentRoute("charts"), IsNew: true),
         new("Cascader", ComponentRoute("cascader")),
+        new("Choice Cards", ComponentRoute("choice-cards"), IsNew: true),
         new("Checkbox", ComponentRoute("checkbox")),
         new("CodeEditor", ComponentRoute("codeeditors")),
         new("Collapsible", ComponentRoute("collapsible")),
@@ -141,6 +142,7 @@ public static class DocsNavigation
         new("Toast", ComponentRoute("toast")),
         new("Toggle", ComponentRoute("toggle")),
         new("Toggle Group", ComponentRoute("toggle-groups")),
+        new("Toolbar", ComponentRoute("toolbar"), IsNew: true),
         new("Tooltip", ComponentRoute("tooltip")),
         new("Typography", ComponentRoute("typography")),
         new("Video and Audio", ComponentRoute("videos")),
@@ -154,6 +156,7 @@ public static class DocsNavigation
 
     public static IReadOnlyList<NavigationItem> CompositionLinks { get; } =
     [
+        new("AI Workflow", ComponentRoute("ai-workflow"), IsNew: true),
         new("Attachments", ComponentRoute("attachments")),
         new("Chain of Thought", ComponentRoute("chain-of-thought")),
         new("Chart Card", ComponentRoute("chart-card"), IsNew: true),

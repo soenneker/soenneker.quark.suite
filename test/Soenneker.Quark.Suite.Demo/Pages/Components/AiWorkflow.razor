@@ -1,0 +1,66 @@
+@page "/components/ai-workflow"
+
+<QuarkSeoHead Title="AI workflow | Quark Suite" Description="Review a proposed action, make a decision, and restore the example." />
+
+<Div Space="Space.Y.Is8" MaxWidth="MaxWidth.Is4xl">
+    <DemoSection Title="Approval" Description="Review a proposed action, make a decision, and restore the example." Code="@ApprovalCode" CodeLanguage="razor">
+        <Div Space="Space.Y.Is4" Width="Width.IsFull">
+            <Plan Heading="Prepare a report" Completed="@(_decision == true ? 2 : 1)" Total="2">
+                <AiTask Label="Read source data" State="AiTaskState.Completed" />
+                <AiTask Label="Create draft" State="@DraftState" />
+            </Plan>
+            <Tool Name="Read report" State="AiTaskState.Completed" Input="Weekly activity" Output="32 new contacts" />
+            <Confirmation Prompt="Create a report draft?" @bind-Decision="_decision" />
+            <AiQueue Count="@(_decision is null ? 1 : 0)">
+                @if (_decision is null)
+                {
+                    <AiTask Label="Generate summary" />
+                }
+            </AiQueue>
+            <AiContext UsedTokens="2400" TokenLimit="8192" />
+            <Checkpoint Label="Before drafting" OnRestore="Reset" />
+        </Div>
+    </DemoSection>
+</Div>
+
+@code {
+    private bool? _decision;
+    private AiTaskState DraftState => _decision switch
+    {
+        true => AiTaskState.Completed,
+        false => AiTaskState.Cancelled,
+        null => AiTaskState.AwaitingApproval
+    };
+
+    private void Reset() => _decision = null;
+    private const string ApprovalCode = """
+        <Div Space="Space.Y.Is4" Width="Width.IsFull">
+            <Plan Heading="Prepare a report" Completed="@(_decision == true ? 2 : 1)" Total="2">
+                <AiTask Label="Read source data" State="AiTaskState.Completed" />
+                <AiTask Label="Create draft" State="@DraftState" />
+            </Plan>
+            <Tool Name="Read report" State="AiTaskState.Completed" Input="Weekly activity" Output="32 new contacts" />
+            <Confirmation Prompt="Create a report draft?" @bind-Decision="_decision" />
+            <AiQueue Count="@(_decision is null ? 1 : 0)">
+                @if (_decision is null)
+                {
+                    <AiTask Label="Generate summary" />
+                }
+            </AiQueue>
+            <AiContext UsedTokens="2400" TokenLimit="8192" />
+            <Checkpoint Label="Before drafting" OnRestore="Reset" />
+        </Div>
+
+        @code {
+            private bool? _decision;
+            private AiTaskState DraftState => _decision switch
+            {
+                true => AiTaskState.Completed,
+                false => AiTaskState.Cancelled,
+                null => AiTaskState.AwaitingApproval
+            };
+
+            private void Reset() => _decision = null;
+        }
+        """;
+}

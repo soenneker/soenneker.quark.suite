@@ -1,0 +1,58 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<div @attributes="BuildAttributes()">
+    <span class="min-w-0 flex-1">@Label</span>
+    @ChildContent
+    @if (OnRestore.HasDelegate)
+    {
+        <button type="button" class="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50" disabled="@(Disabled || _restoring)" @onclick="Restore">@RestoreLabel</button>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Checkpoint";
+    [Parameter] public string RestoreLabel { get; set; } = "Restore";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnRestore { get; set; }
+
+    private bool _restoring;
+
+    private async Task Restore()
+    {
+        if (Disabled || _restoring) return;
+        _restoring = true;
+        try
+        {
+            await OnRestore.InvokeAsync();
+        }
+        finally
+        {
+            _restoring = false;
+        }
+    }
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "checkpoint";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "flex items-center gap-3 border-t py-2 text-sm text-muted-foreground", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(_restoring);
+        hc.Add(Label);
+        hc.Add(RestoreLabel);
+        hc.Add(Disabled);
+        hc.Add(OnRestore);
+    }
+}

@@ -10,6 +10,9 @@ namespace Soenneker.Quark;
 /// </summary>
 public interface IInputInterop : IAsyncDisposable
 {
+    /// <summary>Submits the owning form if the entry is still current.</summary>
+    ValueTask SubmitOtp(ElementReference input, string original, string sanitized, CancellationToken cancellationToken = default);
+
     /// <summary>Formats a digit input during native editing and restores its logical caret position.</summary>
     ValueTask RegisterDigitMask(ElementReference input, string mask, CancellationToken cancellationToken = default);
 

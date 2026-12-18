@@ -4,6 +4,12 @@ namespace Soenneker.Quark;
 /// <summary>A conversation surface with optional measured message virtualization.</summary>
 public interface IThread : IElement
 {
+    /// <summary>Initial transcript position: start, end, or last-anchor.</summary>
+    string DefaultScrollPosition { get; set; }
+    /// <summary>Last anchored item key when using virtualization, including items outside the rendered window.</summary>
+    string? LastAnchorKey { get; set; }
+    /// <summary>Scroll to the newest content and resume following when enabled.</summary>
+    System.Threading.Tasks.Task ScrollToBottom();
     /// <summary>Renders only a measured window of messages. Defaults to false. Constrain the thread height.</summary>
     bool Virtualize { get; set; }
     /// <summary>Stable message keys in chronological order.</summary>

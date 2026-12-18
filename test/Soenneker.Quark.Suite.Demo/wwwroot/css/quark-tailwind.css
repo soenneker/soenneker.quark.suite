@@ -2369,6 +2369,13 @@
   .gap-y-2 {
     row-gap: calc(var(--spacing) * 2);
   }
+  :where(.divide-y > :not(:last-child)) {
+    --tw-divide-y-reverse: 0;
+    border-bottom-style: var(--tw-border-style);
+    border-top-style: var(--tw-border-style);
+    border-top-width: calc(1px * var(--tw-divide-y-reverse));
+    border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
+  }
   .self-end {
     align-self: flex-end;
   }
@@ -2550,6 +2557,10 @@
   .border-b-0 {
     border-bottom-style: var(--tw-border-style);
     border-bottom-width: 0px;
+  }
+  .border-b-2 {
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 2px;
   }
   .border-l {
     border-left-style: var(--tw-border-style);
@@ -3707,6 +3718,9 @@
   }
   .text-wrap {
     text-wrap: wrap;
+  }
+  .break-words {
+    overflow-wrap: break-word;
   }
   .wrap-anywhere {
     overflow-wrap: anywhere;
@@ -6144,6 +6158,12 @@
   .aria-selected\:text-muted-foreground[aria-selected="true"] {
     color: var(--muted-foreground);
   }
+  .aria-\[current\=page\]\:border-primary[aria-current="page"] {
+    border-color: var(--primary);
+  }
+  .aria-\[current\=page\]\:text-foreground[aria-current="page"] {
+    color: var(--foreground);
+  }
   .aria-\[invalid\=true\]\:border-destructive[aria-invalid="true"] {
     border-color: var(--destructive);
   }
@@ -6523,6 +6543,9 @@
   }
   .data-\[orientation\=vertical\]\:border-l-transparent[data-orientation="vertical"] {
     border-left-color: transparent;
+  }
+  .data-\[pending-scroll\]\:invisible[data-pending-scroll] {
+    visibility: hidden;
   }
   .data-\[position\=popper\]\:w-full[data-position="popper"] {
     width: 100%;
@@ -6983,11 +7006,24 @@
   .data-\[state\=checked\]\:border-primary[data-state="checked"] {
     border-color: var(--primary);
   }
+  .data-\[state\=checked\]\:bg-accent[data-state="checked"] {
+    background-color: var(--accent);
+  }
+  .data-\[state\=checked\]\:bg-background[data-state="checked"] {
+    background-color: var(--background);
+  }
   .data-\[state\=checked\]\:bg-primary[data-state="checked"] {
     background-color: var(--primary);
   }
+  .data-\[state\=checked\]\:text-foreground[data-state="checked"] {
+    color: var(--foreground);
+  }
   .data-\[state\=checked\]\:text-primary-foreground[data-state="checked"] {
     color: var(--primary-foreground);
+  }
+  .data-\[state\=checked\]\:shadow-sm[data-state="checked"] {
+    --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
   .data-\[state\=closed\]\:pointer-events-none[data-state="closed"] {
     pointer-events: none;
@@ -7065,6 +7101,9 @@
   .data-\[state\=delayed-open\]\:zoom-in-95[data-state="delayed-open"] {
     --tw-enter-scale: calc(95 * 1%);
     --tw-enter-scale: .95;
+  }
+  .data-\[state\=failed\]\:text-destructive[data-state="failed"] {
+    color: var(--destructive);
   }
   .data-\[state\=hidden\]\:animate-out[data-state="hidden"] {
     animation: exit var(--tw-animation-duration,var(--tw-duration,.15s)) var(--tw-ease,ease) var(--tw-animation-delay,0s) var(--tw-animation-iteration-count,1) var(--tw-animation-direction,normal) var(--tw-animation-fill-mode,none);
@@ -7828,6 +7867,9 @@
     }
     .sm\:gap-3 {
       gap: calc(var(--spacing) * 3);
+    }
+    .sm\:gap-4 {
+      gap: calc(var(--spacing) * 4);
     }
     .sm\:truncate {
       overflow: hidden;
@@ -9240,6 +9282,11 @@
   .\[\&\>button\]\:line-through > button {
     text-decoration-line: line-through;
   }
+  @media (width >= 40rem) {
+    .sm\:\[\&\>dd\]\:col-span-2 > dd {
+      grid-column: span 2 / span 2;
+    }
+  }
   .\[\&\>input\]\:flex-1 > input {
     flex: 1;
   }
@@ -9583,6 +9630,11 @@
   inherits: false;
   initial-value: 0;
 }
+@property --tw-divide-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
 @property --tw-border-style {
   syntax: "*";
   inherits: false;
@@ -9920,6 +9972,7 @@
       --tw-skew-y: initial;
       --tw-space-y-reverse: 0;
       --tw-space-x-reverse: 0;
+      --tw-divide-y-reverse: 0;
       --tw-border-style: solid;
       --tw-gradient-position: initial;
       --tw-gradient-from: #0000;

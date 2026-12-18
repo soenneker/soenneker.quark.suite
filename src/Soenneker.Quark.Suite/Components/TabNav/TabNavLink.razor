@@ -1,0 +1,33 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+@using Microsoft.AspNetCore.Components.Routing
+
+<NavLink href="@Href" Match="@Match" ActiveClass="active" @attributes="BuildAttributes()">
+    @ChildContent
+</NavLink>
+
+@code {
+    [Parameter] public string Href { get; set; } = string.Empty;
+    [Parameter] public NavLinkMatch Match { get; set; } = NavLinkMatch.All;
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "tab-nav-link";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "whitespace-nowrap border-b-2 border-transparent aria-[current=page]:border-primary aria-[current=page]:text-foreground px-1 py-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Href);
+        hc.Add(Match);
+    }
+}

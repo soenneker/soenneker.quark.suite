@@ -1,0 +1,44 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+@using Soenneker.Bradix
+
+<BradixRadioGroup Value="@Value" DefaultValue="@DefaultValue" ValueChanged="@ValueChanged" Name="@Name" Disabled="@Disabled" Required="@Required" Loop="@Loop" Dir="@Dir" Orientation="@Orientation"
+    AdditionalAttributes="@BuildAttributes()" ChildContent="@ChildContent" />
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string? DefaultValue { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public bool Loop { get; set; } = true;
+    [Parameter] public Orientation? Orientation { get; set; } = Soenneker.Bradix.Orientation.Horizontal;
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "segmented-control";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "inline-flex rounded-lg bg-muted p-1 data-[orientation=vertical]:flex-col", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Value);
+        hc.Add(DefaultValue);
+        hc.Add(ValueChanged);
+        hc.Add(Name);
+        hc.Add(Disabled);
+        hc.Add(Required);
+        hc.Add(Loop);
+        hc.Add(Orientation);
+    }
+}

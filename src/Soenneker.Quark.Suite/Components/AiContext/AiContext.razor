@@ -1,0 +1,45 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<details @attributes="BuildAttributes()">
+    <summary class="cursor-pointer">
+        @Label
+        @if (TokenLimit > 0)
+        {
+            <meter class="mx-2" aria-label="@Label" min="0" max="@TokenLimit" value="@Math.Clamp(UsedTokens, 0, TokenLimit)"></meter>
+            <span>@((UsedTokens / (double)TokenLimit).ToString("P0"))</span>
+        }
+    </summary>
+    <p class="mt-2 text-muted-foreground">@UsedTokens.ToString("N0") / @TokenLimit.ToString("N0") @Unit</p>
+    @ChildContent
+</details>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Context usage";
+    [Parameter] public long UsedTokens { get; set; }
+    [Parameter] public long TokenLimit { get; set; }
+    [Parameter] public string Unit { get; set; } = "tokens";
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "ai-context";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "text-sm", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Label);
+        hc.Add(UsedTokens);
+        hc.Add(TokenLimit);
+        hc.Add(Unit);
+    }
+}

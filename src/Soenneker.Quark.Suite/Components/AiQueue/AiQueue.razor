@@ -1,0 +1,41 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<details open="@Expanded" @attributes="BuildAttributes()">
+    <summary class="cursor-pointer font-medium">
+        @Heading
+        @if (Count is not null)
+        {
+            <span class="ms-1 text-muted-foreground">(@Count)</span>
+        }
+    </summary>
+    <ol class="mt-2 divide-y">@ChildContent</ol>
+</details>
+
+@code {
+    [Parameter] public string Heading { get; set; } = "Queue";
+    [Parameter] public int? Count { get; set; }
+    [Parameter] public bool Expanded { get; set; } = true;
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "ai-queue";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "rounded-lg border bg-background p-4 text-sm", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Heading);
+        hc.Add(Count);
+        hc.Add(Expanded);
+    }
+}

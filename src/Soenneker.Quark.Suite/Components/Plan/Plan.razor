@@ -1,0 +1,47 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<section @attributes="BuildAttributes()">
+    <header class="flex items-center justify-between gap-2">
+        <h3 class="font-medium">@Heading</h3>
+        @if (Total > 0)
+        {
+            <span class="text-muted-foreground">@Done / @Total</span>
+        }
+    </header>
+    @if (Total > 0)
+    {
+        <progress class="my-2 w-full" aria-label="@Heading" max="@Total" value="@Done"></progress>
+    }
+    <ol class="grid gap-2">@ChildContent</ol>
+</section>
+
+@code {
+    [Parameter] public string Heading { get; set; } = "Plan";
+    [Parameter] public int Completed { get; set; }
+    [Parameter] public int Total { get; set; }
+
+    private int Done => Math.Clamp(Completed, 0, Math.Max(0, Total));
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "plan";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "rounded-lg border bg-background p-4 text-sm", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(Heading);
+        hc.Add(Completed);
+        hc.Add(Total);
+    }
+}

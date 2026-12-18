@@ -28,6 +28,9 @@
         }
     }
 
+    /// <summary>Marks a turn as a possible starting point for a reopened thread.</summary>
+    [Parameter] public bool ScrollAnchor { get; set; }
+
     [Parameter]
     public string From { get; set; } = "assistant";
 
@@ -48,6 +51,7 @@
     protected override void BuildAttributesCore(Dictionary<string, object> attributes)
     {
         base.BuildAttributesCore(attributes);
+        if (ScrollAnchor) attributes["data-scroll-anchor"] = "";
         attributes["data-from"] = From;
 
         PrependClassAttribute(attributes, "group/message", ref _lastPrependedClass);
@@ -57,5 +61,6 @@
     {
         base.ComputeRenderKeyCore(ref hc);
         hc.Add(From);
+        hc.Add(ScrollAnchor);
     }
 }

@@ -25,6 +25,7 @@
     [Parameter] public bool HasOlderItems { get; set; }
     [Parameter] public EventCallback LoadOlder { get; set; }
     private VirtualItems? _virtualItems;
+    private string? _lastPrependedClass;
 
     private static readonly CssValue<PositionBuilder> _defaultPosition = Quark.Position.Relative;
     private static readonly CssValue<WidthBuilder> _defaultWidth = Quark.Width.IsFull;
@@ -47,7 +48,10 @@
     [Parameter]
     public bool StickToBottom { get; set; } = true;
 
-    internal Task ScrollToBottom() => Virtualize && _virtualItems is not null ? _virtualItems.JumpToEnd().AsTask() : ThreadsInterop.ScrollToBottom(ElementRef, Initial).AsTask();
+    [Parameter] public string DefaultScrollPosition { get; set; } = "end";
+    [Parameter] public string? LastAnchorKey { get; set; }
+
+    public Task ScrollToBottom() => Virtualize && _virtualItems is not null ? _virtualItems.JumpToEnd().AsTask() : ThreadsInterop.ScrollToBottom(ElementRef, Initial).AsTask();
 
     [JSInvokable]
     public void SetIsAtBottom(bool isAtBottom)
@@ -74,6 +78,15 @@
     protected override void BuildAttributesCore(Dictionary<string, object> attributes)
     {
         base.BuildAttributesCore(attributes);
+        if (DefaultScrollPosition is not ("start" or "end" or "last-anchor"))
+            throw new ArgumentException("Use start, end, or last-anchor.", nameof(DefaultScrollPosition));
+        attributes["data-thread-position"] = DefaultScrollPosition;
+        if (Virtualize && LastAnchorKey is not null) attributes["data-last-anchor-key"] = LastAnchorKey;
+        if (DefaultScrollPosition != "start")
+        {
+            attributes["data-pending-scroll"] = "";
+            PrependClassAttribute(attributes, "data-[pending-scroll]:invisible", ref _lastPrependedClass);
+        }
         attributes["data-at-bottom"] = IsAtBottom ? "true" : "false";
         attributes["data-stick-to-bottom"] = StickToBottom ? "true" : "false";
 
@@ -109,6 +122,8 @@
         base.ComputeRenderKeyCore(ref hc);
         hc.Add(Virtualize); hc.Add(ItemKeys); hc.Add(ItemTemplate); hc.Add(HasOlderItems);
         hc.Add(Initial);
+        hc.Add(DefaultScrollPosition);
+        hc.Add(LastAnchorKey);
         hc.Add(ResizeBehavior);
         hc.Add(StickToBottom);
         hc.Add(IsAtBottom);

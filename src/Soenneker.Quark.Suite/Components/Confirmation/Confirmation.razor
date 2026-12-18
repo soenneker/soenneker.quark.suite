@@ -1,0 +1,91 @@
+@namespace Soenneker.Quark
+@inherits Soenneker.Quark.Element
+
+<section data-state="@(Decision switch { true => "approved", false => "rejected", _ => "pending" })" @attributes="BuildAttributes()">
+    <h3 class="font-medium">@Prompt</h3>
+    @ChildContent
+    @if (Decision is null)
+    {
+        <div class="mt-3 flex justify-end gap-2">
+            <button type="button" class="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50" disabled="@Locked" @onclick="() => Decide(false)">@RejectLabel</button>
+            <button type="button" class="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-50"
+                    disabled="@Locked" @onclick="() => Decide(true)">@ApproveLabel</button>
+        </div>
+    }
+    else
+    {
+        <p @ref="_result" role="status" tabindex="-1">@(Decision.Value ? ApprovedLabel : RejectedLabel)</p>
+    }
+</section>
+
+@code {
+    [Parameter] public string Prompt { get; set; } = "Allow this action?";
+    [Parameter] public string ApproveLabel { get; set; } = "Approve";
+    [Parameter] public string RejectLabel { get; set; } = "Reject";
+    [Parameter] public string ApprovedLabel { get; set; } = "Approved";
+    [Parameter] public string RejectedLabel { get; set; } = "Rejected";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool? Decision { get; set; }
+    [Parameter] public EventCallback<bool?> DecisionChanged { get; set; }
+
+    private ElementReference _result;
+    private bool _focusResult;
+    private bool _busy;
+    private bool Locked => Disabled || _busy || !DecisionChanged.HasDelegate;
+
+    private async Task Decide(bool approved)
+    {
+        if (Locked || Decision.HasValue) return;
+        _focusResult = true;
+        _busy = true;
+        try
+        {
+            await DecisionChanged.InvokeAsync(approved);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+        if (!_focusResult) return;
+        if (Decision.HasValue)
+        {
+            _focusResult = false;
+            await _result.FocusAsync(preventScroll: true);
+        }
+        else if (!_busy)
+            _focusResult = false;
+    }
+
+    private string? _lastPrependedClass;
+
+    protected override void ApplyDefaultParameters()
+    {
+        base.ApplyDefaultParameters();
+        DataSlot ??= "confirmation";
+    }
+
+    protected override void BuildAttributesCore(Dictionary<string, object> attributes)
+    {
+        base.BuildAttributesCore(attributes);
+        PrependClassAttribute(attributes, "rounded-lg border bg-background p-4 text-sm", ref _lastPrependedClass);
+    }
+
+    protected override void ComputeRenderKeyCore(ref HashCode hc)
+    {
+        base.ComputeRenderKeyCore(ref hc);
+        hc.Add(_busy);
+        hc.Add(Prompt);
+        hc.Add(ApproveLabel);
+        hc.Add(RejectLabel);
+        hc.Add(ApprovedLabel);
+        hc.Add(RejectedLabel);
+        hc.Add(Disabled);
+        hc.Add(Decision);
+        hc.Add(DecisionChanged);
+    }
+}
