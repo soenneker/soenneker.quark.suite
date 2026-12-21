@@ -29,6 +29,13 @@ internal static class ThemeUtilityConverter
             AddDeclaration(ref buffer, selector, property, configured.Value);
             return;
         }
+        if (!configured.Value.AsSpan().ContainsAny(':', ' '))
+        {
+            if (configured.Value.Length != 0)
+                CollectClassOnlyDeclarations<TBuilder>(ref buffer, selector, configured.Value, property);
+            return;
+        }
+
         foreach (var range in configured.Value.AsSpan().Split(' '))
         {
             var utility = configured.Value.AsSpan()[range];
@@ -72,7 +79,7 @@ internal static class ThemeUtilityConverter
 
         if (typeof(TBuilder) == typeof(SizeBuilder))
         {
-            string? size = ConvertWidthUtility(resolved.Replace("size-", "w-", StringComparison.Ordinal));
+            string? size = ConvertSizeUtility(resolved);
             AddDeclaration(ref buffer, selector, "width", size);
             AddDeclaration(ref buffer, selector, "height", size);
             return;
@@ -623,6 +630,18 @@ internal static class ThemeUtilityConverter
         };
     }
 
+    private static string? ConvertSizeUtility(string value)
+    {
+        if (value.StartsWith("size-", StringComparison.Ordinal))
+        {
+            ReadOnlySpan<char> token = value.AsSpan(5);
+            if (!token.Contains("size-", StringComparison.Ordinal))
+                return token.ContainsAny(':', ' ') ? null : ConvertWidthToken(token);
+        }
+
+        return ConvertWidthUtility(value.Replace("size-", "w-", StringComparison.Ordinal));
+    }
+
     private static string? ConvertWidthUtility(ReadOnlySpan<char> value)
     {
         if (value.Contains(':') || value.Contains(' '))
@@ -639,6 +658,11 @@ internal static class ThemeUtilityConverter
         else
             return null;
 
+        return ConvertWidthToken(token);
+    }
+
+    private static string? ConvertWidthToken(ReadOnlySpan<char> token)
+    {
         var arbitrary = ConvertArbitraryToken(token);
         if (arbitrary is not null)
             return arbitrary;

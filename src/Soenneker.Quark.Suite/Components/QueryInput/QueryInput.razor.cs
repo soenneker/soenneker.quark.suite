@@ -156,7 +156,18 @@ public partial class QueryInput
         if (revision != _revision || (selection?.Value is { } live && live != query)) return;
         int caret = Math.Clamp(selection?.Start ?? query.Length, 0, query.Length);
         var tokens = QueryInputParser.Tokenize(query, Fields);
-        QueryInputToken? token = tokens.FirstOrDefault(t => t.Start <= caret && caret <= t.End);
+        QueryInputToken? token = null;
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            QueryInputToken candidate = tokens[i];
+            if (candidate.Start > caret)
+                break;
+            if (caret <= candidate.End)
+            {
+                token = candidate;
+                break;
+            }
+        }
         if (token is not null && QueryInputParser.IsOperator(token)) return;
         _start = token?.Start ?? caret;
         _end = token?.End ?? caret;
@@ -175,7 +186,7 @@ public partial class QueryInput
         }
         else
         {
-            QueryInputField? field = Fields.FirstOrDefault(f => string.Equals(f.Key, _field, StringComparison.OrdinalIgnoreCase));
+            QueryInputField? field = QueryInputParser.FindField(Fields, _field);
             if (field is null) return;
             _field = field.Key;
             if ((field.SuggestValues ?? SuggestValues) is { } provider)

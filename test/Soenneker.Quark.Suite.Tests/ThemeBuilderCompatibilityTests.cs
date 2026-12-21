@@ -89,4 +89,14 @@ public class ThemeBuilderCompatibilityTests
         css.Should().Contain("--tw-shadow: 0 0 #0000;");
         css.Should().Contain(":focus-visible {");
     }
+
+    [Test]
+    public void Generate_SizeUtilitiesApplyTheSameValueToWidthAndHeight()
+    {
+        ComponentCssGenerator.Generate(new ComponentOptions { Size = Size.Is4 })
+            .Should().Be(":root {\n  width: 1rem;\n  height: 1rem;\n}");
+
+        ComponentCssGenerator.Generate(new ComponentOptions { Size = Size.OnHover.Token("[12px]") })
+            .Should().Be(":root:hover {\n  width: 12px;\n  height: 12px;\n}");
+    }
 }
