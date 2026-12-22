@@ -11,6 +11,7 @@ public static class MediaPreviewRegistrar
     public static IServiceCollection AddQuarkMediaPreviewAsScoped(this IServiceCollection services)
     {
         services.AddModuleImportUtilAsScoped().TryAddScoped<IMediaPreviewInterop, MediaPreviewInterop>();
+        services.TryAddScoped<IAudioInterop, AudioInterop>();
         return services;
     }
 }

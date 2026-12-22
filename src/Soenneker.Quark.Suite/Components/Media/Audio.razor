@@ -2,11 +2,93 @@
 @inherits Soenneker.Quark.MediaElement
 @implements IAudio
 
-<audio @attributes="BuildAttributes()">
-	@ChildContent
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@inject IServiceProvider AudioServices
+
+@{ var attributes = BuildAttributes(); }
+<audio @ref="ElementRef" @attributes="attributes" hidden="@Styled">
+    @ChildContent
 </audio>
+@if (Styled || Downloadable)
+{
+    <div class="@(Styled ? attributes.GetValueOrDefault("class") : null)" style="@(Styled ? attributes.GetValueOrDefault("style") : null)"
+         role="group" aria-label="@(AriaLabel ?? FileName ?? "Audio")">
+        <Div Display="Quark.Display.Flex" ItemsAlign="Items.Center" Gap="Quark.Gap.Is1" FlexWrap="Quark.FlexWrap.Wrap" Justify="Quark.Justify.Center">
+            @if (Styled)
+            {
+                <Div Width='Quark.Width.Token("[16rem]")' Grow="Quark.Grow.Is1" MinWidth="Quark.MinWidth.Is0">
+                    <AudioControls IsPlaying="@_state.Playing" MediaDuration="@_state.Duration" CurrentTime="@_state.Position"
+                                   Volume="@_state.Volume" OnTogglePlayback="Toggle" CurrentTimeChanged="Seek" VolumeChanged="SetVolume" />
+                </Div>
+            }
+            @if (Downloadable)
+            {
+                <Button Variant="ButtonVariant.Ghost" ButtonSize="ButtonSize.IconSm" Shrink="Quark.Shrink.Is0" Href="@Source"
+                        download="@(FileName ?? string.Empty)" Title="@DownloadLabel" AriaLabel="@DownloadLabel">
+                    <Icon Name="LucideIcon.Download" Size="Quark.Size.Is4" />
+                </Button>
+            }
+        </Div>
+    </div>
+}
 
 @code {
+    [Parameter] public bool NativeControls { get; set; }
+    [Parameter] public bool ShowDownload { get; set; }
+    [Parameter] public string? FileName { get; set; }
+
+    private IAudioInterop? _interop;
+    private AudioPlaybackState _state = new();
+    private string? _source;
+    private bool _fallback;
+    private bool Styled => Controls && !NativeControls && !_fallback && _interop is not null;
+    private bool Downloadable => Controls && ShowDownload && Source.HasContent();
+    private string DownloadLabel => FileName.HasContent() ? $"Download {FileName}" : "Download audio";
+
+    protected override void OnParametersSet()
+    {
+        if (Controls && !NativeControls)
+            _interop ??= AudioServices.GetService<IAudioInterop>();
+
+        if (_source != Source)
+        {
+            _source = Source;
+            _fallback = false;
+            _state = new AudioPlaybackState { Volume = Muted ? 0 : _state.Volume };
+        }
+        base.OnParametersSet();
+    }
+
+    private Task Toggle() => Update(_interop!.Toggle(ElementRef));
+    private Task Seek(double seconds) => Update(_interop!.Seek(ElementRef, seconds));
+    private Task SetVolume(double volume) => Update(_interop!.SetVolume(ElementRef, volume));
+
+    private async Task Update(ValueTask command = default)
+    {
+        string? source = Source;
+        try
+        {
+            await command;
+            if (Styled && source == Source)
+            {
+                var state = await _interop!.Read(ElementRef);
+                if (source == Source)
+                    _state = state;
+            }
+        }
+        catch (JSException) when (source == Source)
+        {
+            _fallback = true;
+        }
+    }
+
+    private async Task Sync(EventCallback<EventArgs> callback, EventArgs args)
+    {
+        await Update();
+        await callback.InvokeAsync(args);
+    }
+
     protected override void BuildOwnedAttributes(Dictionary<string, object> attributes)
     {
         base.BuildOwnedAttributes(attributes);
@@ -34,87 +116,45 @@
     }
 
 
-    /// <summary>
-    /// Gets or sets whether the audio should autoplay.
-    /// </summary>
     [Parameter]
     public bool Autoplay { get; set; }
 
-    /// <summary>
-    /// Gets or sets whether the audio should loop.
-    /// </summary>
     [Parameter]
     public bool Loop { get; set; }
 
-    /// <summary>
-    /// Gets or sets whether the audio should be muted.
-    /// </summary>
     [Parameter]
     public bool Muted { get; set; }
 
-    /// <summary>
-    /// Gets or sets whether to show audio controls.
-    /// </summary>
     [Parameter]
     public bool Controls { get; set; } = true;
 
-    /// <summary>
-    /// Gets or sets the preload attribute value.
-    /// </summary>
     [Parameter]
     public string? Preload { get; set; }
 
-    /// <summary>
-    /// Gets or sets the crossorigin attribute value.
-    /// </summary>
     [Parameter]
     public string? CrossOrigin { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When audio metadata is loaded.
-    /// </summary>
     [Parameter]
     public EventCallback<ProgressEventArgs> OnLoadedMetadata { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When the audio can start playing.
-    /// </summary>
     [Parameter]
     public EventCallback<EventArgs> OnCanPlay { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When the audio starts playing.
-    /// </summary>
     [Parameter]
     public EventCallback<EventArgs> OnPlay { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When the audio is paused.
-    /// </summary>
     [Parameter]
     public EventCallback<EventArgs> OnPause { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When the audio ends.
-    /// </summary>
     [Parameter]
     public EventCallback<EventArgs> OnEnded { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When an audio error occurs.
-    /// </summary>
     [Parameter]
     public EventCallback<ErrorEventArgs> OnError { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When the audio playback time updates.
-    /// </summary>
     [Parameter]
     public EventCallback<EventArgs> OnTimeUpdate { get; set; }
 
-    /// <summary>
-    /// Gets or sets the callback invoked When the audio volume changes.
-    /// </summary>
     [Parameter]
     public EventCallback<EventArgs> OnVolumeChange { get; set; }
 
@@ -135,7 +175,7 @@
         if (Muted)
             attributes["muted"] = QuarkAttributeValues.True;
 
-        if (Controls)
+        if (Controls && !Styled)
             attributes["controls"] = QuarkAttributeValues.True;
 
         if (Preload.HasContent())
@@ -144,29 +184,41 @@
         if (CrossOrigin.HasContent())
             attributes["crossorigin"] = CrossOrigin;
 
-        // Add event handlers
+        if (Styled)
+            SetEventAttribute(attributes, "ondurationchange", EventCallback.Factory.Create<EventArgs>(this, () => Update()));
+
         if (OnLoadedMetadata.HasDelegate)
             SetEventAttribute(attributes, "onloadedmetadata", EventCallback.Factory.Create(this, OnLoadedMetadata));
 
         if (OnCanPlay.HasDelegate)
             SetEventAttribute(attributes, "oncanplay", EventCallback.Factory.Create(this, OnCanPlay));
 
-        if (OnPlay.HasDelegate)
+        if (Styled)
+            SetEventAttribute(attributes, "onplay", EventCallback.Factory.Create<EventArgs>(this, args => Sync(OnPlay, args)));
+        else if (OnPlay.HasDelegate)
             SetEventAttribute(attributes, "onplay", EventCallback.Factory.Create(this, OnPlay));
 
-        if (OnPause.HasDelegate)
+        if (Styled)
+            SetEventAttribute(attributes, "onpause", EventCallback.Factory.Create<EventArgs>(this, args => Sync(OnPause, args)));
+        else if (OnPause.HasDelegate)
             SetEventAttribute(attributes, "onpause", EventCallback.Factory.Create(this, OnPause));
 
-        if (OnEnded.HasDelegate)
+        if (Styled)
+            SetEventAttribute(attributes, "onended", EventCallback.Factory.Create<EventArgs>(this, args => Sync(OnEnded, args)));
+        else if (OnEnded.HasDelegate)
             SetEventAttribute(attributes, "onended", EventCallback.Factory.Create(this, OnEnded));
 
         if (OnError.HasDelegate)
             SetEventAttribute(attributes, "onerror", EventCallback.Factory.Create(this, OnError));
 
-        if (OnTimeUpdate.HasDelegate)
+        if (Styled)
+            SetEventAttribute(attributes, "ontimeupdate", EventCallback.Factory.Create<EventArgs>(this, args => Sync(OnTimeUpdate, args)));
+        else if (OnTimeUpdate.HasDelegate)
             SetEventAttribute(attributes, "ontimeupdate", EventCallback.Factory.Create(this, OnTimeUpdate));
 
-        if (OnVolumeChange.HasDelegate)
+        if (Styled)
+            SetEventAttribute(attributes, "onvolumechange", EventCallback.Factory.Create<EventArgs>(this, args => Sync(OnVolumeChange, args)));
+        else if (OnVolumeChange.HasDelegate)
             SetEventAttribute(attributes, "onvolumechange", EventCallback.Factory.Create(this, OnVolumeChange));
     }
 
@@ -180,6 +232,14 @@
         hc.Add(Loop);
         hc.Add(Muted);
         hc.Add(Controls);
+        hc.Add(NativeControls);
+        hc.Add(ShowDownload);
+        hc.Add(FileName);
+        hc.Add(Styled);
+        hc.Add(_state.Playing);
+        hc.Add(_state.Duration);
+        hc.Add(_state.Position);
+        hc.Add(_state.Volume);
         hc.Add(Preload);
         hc.Add(CrossOrigin);
         hc.Add(OnLoadedMetadata);

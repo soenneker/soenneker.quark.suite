@@ -45,6 +45,15 @@ public interface IAudio : IElement
     /// </summary>
     bool Controls { get; set; }
 
+    /// <summary>Use browser controls instead of Quark controls when controls are enabled.</summary>
+    bool NativeControls { get; set; }
+
+    /// <summary>Show a download action for the audio source when controls are enabled.</summary>
+    bool ShowDownload { get; set; }
+
+    /// <summary>Suggested file name for the download.</summary>
+    string? FileName { get; set; }
+
     /// <summary>
     /// Gets or sets the preload strategy (auto, metadata, none).
     /// </summary>

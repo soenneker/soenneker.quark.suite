@@ -113,9 +113,22 @@ public sealed partial class RenderedShadcnParityTests
     }
 
     [Test]
+    public void Audio_defaults_to_styled_controls_and_supports_download_and_headless_modes()
+    {
+        Services.AddQuarkMediaPreviewAsScoped();
+        var cut = Render<Audio>(p => p.Add(c => c.Source, "/song.mp3").Add(c => c.FileName, "song.mp3").Add(c => c.ShowDownload, true));
+        cut.Find("audio").HasAttribute("controls").Should().BeFalse();
+        cut.Find("[data-slot='audio-controls'] button[aria-label='Play']").Should().NotBeNull();
+        cut.Find("a[download='song.mp3']").GetAttribute("href").Should().Be("/song.mp3");
+        cut.Render(p => p.Add(c => c.Controls, false));
+        cut.FindAll("[data-slot='audio-controls'], a[download], audio[controls]").Should().BeEmpty();
+    }
+
+    [Test]
     public void Audio_preserves_native_audio_attributes()
     {
         var cut = Render<Audio>(parameters => parameters
+            .Add(p => p.NativeControls, true)
             .Add(p => p.Source, "/song.mp3")
             .Add(p => p.Loop, true)
             .Add(p => p.Muted, true)

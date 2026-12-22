@@ -12,13 +12,13 @@
     }
     else if (_blobType.StartsWith("audio/", StringComparison.Ordinal))
     {
-        <Audio @key="_url" Source="@_url" Controls="true" Preload="metadata" AriaLabel="@FileName" />
+        <Audio @key="_url" Source="@_url" Controls="true" Preload="metadata" AriaLabel="@FileName" FileName="@FileName" ShowDownload="@ShowDownload" />
     }
     else if (_blobType.StartsWith("video/", StringComparison.Ordinal))
     {
         <Video @key="_url" Source="@_url" Controls="true" PlaysInline="true" Preload="metadata" AriaLabel="@FileName" />
     }
-    @if (ShowDownload)
+    @if (ShowDownload && !_blobType.StartsWith("audio/", StringComparison.Ordinal))
     {
         <Anchor Href="@_url" download="@FileName" EnhanceNav="false">Download @FileName</Anchor>
     }
