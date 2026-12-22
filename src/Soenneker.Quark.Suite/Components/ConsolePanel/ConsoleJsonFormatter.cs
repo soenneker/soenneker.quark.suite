@@ -1,28 +1,44 @@
+using Soenneker.Utils.PooledStringBuilders;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace Soenneker.Quark;
 
 internal static class ConsoleJsonFormatter
 {
+    // Keep at most one small writer between log entries, even when panels render concurrently.
+    private static Tuple<ArrayBufferWriter<byte>, Utf8JsonWriter>? _cachedWriter;
+
     internal static ConsoleJsonContent Format(string text)
     {
-        StringBuilder? result = null;
+        int start = text.AsSpan().IndexOfAny('"', '{', '[');
+        if (start < 0) return new ConsoleJsonContent(text, Array.Empty<string>());
+        return FormatCandidates(text, start);
+    }
+
+    private static ConsoleJsonContent FormatCandidates(string text, int start)
+    {
+        var result = new PooledStringBuilder(stackalloc char[128]);
+        string? firstPayload = null;
         var copied = 0;
         List<string>? payloads = null;
-        ArrayBufferWriter<byte>? output = null;
-        Utf8JsonWriter? writer = null;
+        Tuple<ArrayBufferWriter<byte>, Utf8JsonWriter>? buffers = null;
         (int End, int Next)[]? boundaries = null;
         int offset = 0;
         try
         {
-            for (var start = 0; start < text.Length; start++)
+            for (; start < text.Length; start++)
             {
-                char first = text[start];
-                if (first is not ('"' or '{' or '[')) continue;
+                if (text[start] is not ('"' or '{' or '['))
+                {
+                    int next = text.AsSpan(start).IndexOfAny('"', '{', '[');
+                    if (next < 0) break;
+                    start += next;
+                }
 
                 int end = boundaries is null ? FindEnd(text, start) : boundaries[start - offset].End;
                 if (boundaries is not null && end >= 0) end += offset;
@@ -42,18 +58,18 @@ internal static class ConsoleJsonFormatter
                     JsonElement value = decoded?.RootElement ?? candidate.RootElement;
                     if (value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
                     {
-                        output ??= new ArrayBufferWriter<byte>();
-                        output.ResetWrittenCount();
-                        if (writer is null)
-                            writer = new Utf8JsonWriter(output, new JsonWriterOptions { Indented = true });
-                        else
-                            writer.Reset(output);
+                        buffers ??= Interlocked.Exchange(ref _cachedWriter, null) ?? CreateWriter();
+                        (ArrayBufferWriter<byte> output, Utf8JsonWriter writer) = buffers;
+                        writer.Reset();
                         value.WriteTo(writer);
                         writer.Flush();
-                        result ??= new StringBuilder(text.Length);
-                        result.Append(text, copied, start - copied);
-                        result.Append(value.ValueKind == JsonValueKind.Object ? "{ \u2026 }" : "[ \u2026 ]");
-                        (payloads ??= []).Add(Encoding.UTF8.GetString(output.WrittenSpan));
+                        string marker = value.ValueKind == JsonValueKind.Object ? "{ \u2026 }" : "[ \u2026 ]";
+                        string payload = Encoding.UTF8.GetString(output.WrittenSpan);
+                        output.Clear();
+                        result.Append(text.AsSpan(copied, start - copied));
+                        result.Append(marker);
+                        if (firstPayload is null) firstPayload = payload;
+                        else (payloads ??= new List<string>(4) { firstPayload }).Add(payload);
                         copied = end + 1;
                     }
                 }
@@ -63,15 +79,29 @@ internal static class ConsoleJsonFormatter
                 }
                 start = end;
             }
+
+            if (firstPayload is null)
+                return new ConsoleJsonContent(text, Array.Empty<string>());
+
+            result.Append(text.AsSpan(copied));
+            return new ConsoleJsonContent(result.ToString(), payloads is null ? new[] { firstPayload } : payloads);
         }
         finally
         {
-            writer?.Dispose();
+            result.Dispose(clear: true);
+            if (buffers is not null && (buffers.Item1.Capacity > 32768 || buffers.Item1.WrittenCount != 0 ||
+                Interlocked.CompareExchange(ref _cachedWriter, buffers, null) is not null))
+                buffers.Item2.Dispose();
             if (boundaries is not null)
                 ArrayPool<(int End, int Next)>.Shared.Return(boundaries);
         }
+    }
 
-        return new ConsoleJsonContent(result is null ? text : result.Append(text, copied, text.Length - copied).ToString(), payloads is null ? Array.Empty<string>() : payloads);
+    private static Tuple<ArrayBufferWriter<byte>, Utf8JsonWriter> CreateWriter()
+    {
+        var output = new ArrayBufferWriter<byte>();
+        // Each reset is followed by exactly one complete, already parsed JsonElement.
+        return Tuple.Create(output, new Utf8JsonWriter(output, new JsonWriterOptions { Indented = true, SkipValidation = true }));
     }
 
     private static JsonDocument? ParseContainer(string text)
@@ -111,8 +141,11 @@ internal static class ConsoleJsonFormatter
             char c = text[i];
             if (quoted)
             {
-                if (c == '\\') i++;
-                else if (c == '"')
+                int next = text.AsSpan(i).IndexOfAny('\\', '"');
+                if (next < 0) return -1;
+                i += next;
+                if (text[i] == '\\') i++;
+                else
                 {
                     quoted = false;
                     if (depth == 0) return i;
