@@ -420,7 +420,13 @@
 
         const string prefix = "quark-node-editor isolate focus-visible:ring-2 focus-visible:ring-ring";
         const string suffix = "data-[drop-target=true]:border-primary data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-primary/15";
-        PrependClassAttribute(attributes, MinHeight is null ? prefix + " min-h-96 " + suffix : prefix + " " + suffix, ref _lastBuiltClass);
+        const string defaultHeight = prefix + " min-h-96 " + suffix;
+        const string customHeight = prefix + " " + suffix;
+        bool handlesDrag = Options.PanEnabled || Options.MarqueeSelectionEnabled;
+        string classes = MinHeight is null
+            ? (handlesDrag ? defaultHeight + " touch-none" : defaultHeight)
+            : (handlesDrag ? customHeight + " touch-none" : customHeight);
+        PrependClassAttribute(attributes, classes, ref _lastBuiltClass);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
