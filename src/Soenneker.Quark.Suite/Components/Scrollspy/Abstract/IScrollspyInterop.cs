@@ -10,6 +10,9 @@ namespace Soenneker.Quark;
 /// </summary>
 public interface IScrollspyInterop
 {
+    /// <summary>Registers the page progress element, which tracks scrolling while connected to the document.</summary>
+    ValueTask RegisterScrollProgress(CancellationToken cancellationToken = default);
+
     /// <summary>Scrolls the document viewport to the top, honoring the user's reduced-motion preference.</summary>
     ValueTask ScrollPageToTop(bool smooth, CancellationToken cancellationToken = default);
 

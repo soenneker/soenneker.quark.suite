@@ -112,6 +112,7 @@ public static class DocsNavigation
         new("Score", ComponentRoute("scores")),
         new("Infinite Scroll", ComponentRoute("infinite-scroll"), IsNew: true),
         new("Scroll Area", ComponentRoute("scroll-area")),
+        new("Scroll Progress", ComponentRoute("scroll-progress"), IsNew: true),
         new("Scroll Reveal", ComponentRoute("scroll-reveal")),
         new("Select", ComponentRoute("select")),
         new("SEO Head", ComponentRoute("seo-head")),

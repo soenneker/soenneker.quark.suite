@@ -1,0 +1,39 @@
+@page "/components/scroll-progress"
+
+<QuarkSeoHead Title="Blazor Scroll Progress and Back to Top | Quark Suite" Description="Try a floating back-to-top button with a ring that tracks page scroll progress. Customize the ring color and return motion in Razor." />
+
+<ScrollProgress ProgressColor="@RingColor" Smooth="@_smooth" />
+
+<Div Space="Space.Y.Is8" MaxWidth="MaxWidth.Is4xl">
+    <DemoSection Description="Scroll down to reveal the button in the bottom-right corner. The ring fills as you move through this page and empties as you scroll back up."
+                 Code="@Example" CodeLanguage="razor">
+        <Button Href="/components/scroll-progress#return-motion" Variant="ButtonVariant.Outline">Jump to return motion</Button>
+    </DemoSection>
+
+    <DemoSection Title="Ring color" Description="Switch the ring from orange to blue while keeping your place on the page.">
+        <Div Display="Display.Flex" ItemsAlign="Items.Center" Gap="Gap.Is2">
+            <Switch Id="scroll-progress-blue" @bind-Checked="_blue" />
+            <QLabel For="scroll-progress-blue">Use a blue ring</QLabel>
+        </Div>
+    </DemoSection>
+
+    <DemoSection Title="Return motion" TitleId="return-motion"
+                 Description="Click the floating arrow to return to the top. Turn off smooth scrolling for an instant jump. The button also respects your device’s reduced-motion setting."
+                 Code="@Example" CodeLanguage="razor">
+        <Div Display="Display.Flex" ItemsAlign="Items.Center" Gap="Gap.Is2">
+            <Switch Id="scroll-progress-smooth" @bind-Checked="_smooth" />
+            <QLabel For="scroll-progress-smooth">Smooth scrolling</QLabel>
+        </Div>
+    </DemoSection>
+</Div>
+
+@code {
+    private bool _blue;
+    private bool _smooth = true;
+
+    private string RingColor => _blue ? "#60a5fa" : "#f97316";
+
+    private string Example => "<ScrollProgress" +
+        (_blue ? $" ProgressColor=\"{RingColor}\"" : "") +
+        (_smooth ? "" : " Smooth=\"false\"") + " />";
+}

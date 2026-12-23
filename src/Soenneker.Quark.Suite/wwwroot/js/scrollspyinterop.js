@@ -252,3 +252,32 @@ export function scrollPageToTop(smooth) {
   const animate = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: animate ? "smooth" : "instant" });
 }
+
+export function registerScrollProgress() {
+  if (customElements.get("quark-scroll-progress")) return;
+
+  customElements.define("quark-scroll-progress", class extends HTMLElement {
+    connectedCallback() {
+      this.observer = new ResizeObserver(this.update);
+      this.observer.observe(document.body);
+      this.observer.observe(document.documentElement);
+      window.addEventListener("scroll", this.update, { passive: true });
+      window.addEventListener("resize", this.update);
+      this.update();
+    }
+
+    disconnectedCallback() {
+      this.observer.disconnect();
+      window.removeEventListener("scroll", this.update);
+      window.removeEventListener("resize", this.update);
+    }
+
+    update = () => {
+      const root = document.scrollingElement || document.documentElement;
+      const range = root.scrollHeight - root.clientHeight;
+      const fraction = range > 0 ? Math.max(0, Math.min(1, root.scrollTop / range)) : 0;
+      this.hidden = fraction === 0;
+      this.style.setProperty("--quark-scroll-remaining", 100 * (1 - fraction));
+    };
+  });
+}

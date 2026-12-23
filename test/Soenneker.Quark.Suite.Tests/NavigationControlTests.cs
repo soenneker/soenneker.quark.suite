@@ -31,6 +31,17 @@ public sealed partial class RenderedShadcnParityTests
     }
 
     [Test]
+    public async Task Navigation_controls_scroll_progress_registers_ring_and_returns_to_top()
+    {
+        var interop = (FakeScrollspyInterop)Services.GetRequiredService<IScrollspyInterop>();
+        var cut = Render<ScrollProgress>(p => p.Add(c => c.ProgressColor, "tomato").Add(c => c.Label, "Back to top"));
+        interop.ProgressRegistered.Should().BeTrue();
+        cut.Find("svg[aria-hidden='true'] circle[stroke='tomato']").GetAttribute("pathLength").Should().Be("100");
+        await cut.Find("button[aria-label='Back to top']").ClickAsync();
+        interop.LastScrollSmooth.Should().BeTrue();
+    }
+
+    [Test]
     public async Task Navigation_controls_scroll_button_invokes_page_scrolling()
     {
         var interop = (FakeScrollspyInterop)Services.GetRequiredService<IScrollspyInterop>();

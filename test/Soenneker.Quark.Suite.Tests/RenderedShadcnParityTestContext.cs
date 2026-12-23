@@ -310,6 +310,14 @@ public sealed partial class RenderedShadcnParityTests : BunitContext
 
     private sealed class FakeScrollspyInterop : IScrollspyInterop
     {
+        public bool ProgressRegistered { get; private set; }
+
+        public ValueTask RegisterScrollProgress(CancellationToken cancellationToken = default)
+        {
+            ProgressRegistered = true;
+            return ValueTask.CompletedTask;
+        }
+
         public bool? LastScrollSmooth { get; private set; }
         public ValueTask ScrollPageToTop(bool smooth, CancellationToken cancellationToken = default)
         {

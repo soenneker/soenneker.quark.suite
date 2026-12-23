@@ -1,0 +1,42 @@
+@namespace Soenneker.Quark
+@inject IScrollspyInterop ScrollInterop
+
+<quark-scroll-progress hidden>
+    <ScrollToTop Label="@Label" Smooth="@Smooth" Bottom="@Bottom" Right="@Right"
+                 Style="height: 3rem; width: 3rem; border-radius: 50%; background-color: var(--quark-scroll-background, #242426); color: var(--quark-scroll-foreground, #fafafa)">
+        <svg aria-hidden="true" viewBox="0 0 48 48" fill="none" style="position: absolute; inset: 0; width: 100%; height: 100%">
+            <circle cx="24" cy="24" r="21" stroke="currentColor" stroke-opacity=".08" stroke-width="2" />
+            <circle cx="24" cy="24" r="21" stroke="@ProgressColor" stroke-width="2" stroke-linecap="round"
+                    transform="rotate(-90 24 24)" pathLength="100" stroke-dasharray="100"
+                    style="stroke-dashoffset: var(--quark-scroll-remaining, 100)" />
+        </svg>
+        @if (ChildContent is not null) { @ChildContent }
+        else { <Icon Name="LucideIcon.ArrowUp" /> }
+    </ScrollToTop>
+</quark-scroll-progress>
+
+@code {
+    /// <summary>Accessible name and tooltip for the button.</summary>
+    [Parameter] public string Label { get; set; } = "Scroll to top";
+
+    /// <summary>Animate scrolling unless the user prefers reduced motion.</summary>
+    [Parameter] public bool Smooth { get; set; } = true;
+
+    /// <summary>CSS color of the completed portion of the page.</summary>
+    [Parameter] public string ProgressColor { get; set; } = "#f97316";
+
+    /// <summary>Overrides the distance from the bottom of the viewport.</summary>
+    [Parameter] public CssValue<BottomBuilder>? Bottom { get; set; }
+
+    /// <summary>Overrides the distance from the right of the viewport.</summary>
+    [Parameter] public CssValue<RightBuilder>? Right { get; set; }
+
+    /// <summary>Replaces the up arrow inside the progress ring.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+            await ScrollInterop.RegisterScrollProgress();
+    }
+}
