@@ -1,3 +1,6 @@
+using Soenneker.Utils.Path;
+using Microsoft.Extensions.Logging.Abstractions;
+using Soenneker.Utils.Directory.Abstract;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -12,11 +15,13 @@ namespace Soenneker.Quark.Suite.Tests;
 
 public sealed class JavaScriptInteropTests
 {
+    private static readonly IDirectoryUtil _directories = new Soenneker.Utils.Directory.DirectoryUtil(new PathUtil(), NullLogger<Soenneker.Utils.Directory.DirectoryUtil>.Instance);
+
     [Test]
     public async Task Browser_modules_pass_regression_tests()
     {
         DirectoryInfo? root = new(AppContext.BaseDirectory);
-        while (root != null && !Directory.Exists(Path.Combine(root.FullName, "test", "js")))
+        while (root != null && !await _directories.Exists(Path.Combine(root.FullName, "test", "js")))
             root = root.Parent;
 
         if (root == null)
