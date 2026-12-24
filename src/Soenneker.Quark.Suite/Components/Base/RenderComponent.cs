@@ -152,14 +152,12 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
             MergeAttributes(Attributes, attrs, ref sty, ref cls);
 
             if (cls.Length > 0)
-                attrs["class"] = _lastClass is null && cls.Length is >= 128 and <= 4096
-                    ? _lastClass = RenderedClassCache.GetOrCreate(cls.AsSpan())
-                    : ReuseString(ref cls, ref _lastClass);
+                attrs["class"] = ReuseString(ref cls, ref _lastClass, Class, cacheLongClass: true);
             else
                 _lastClass = null;
 
             if (sty.Length > 0)
-                attrs["style"] = ReuseString(ref sty, ref _lastStyle);
+                attrs["style"] = ReuseString(ref sty, ref _lastStyle, Style);
             else
                 _lastStyle = null;
 
@@ -196,13 +194,18 @@ public abstract class RenderComponent : LeptonDisposableIdentifiableContentEleme
         return buffer;
     }
 
-    private static string ReuseString(ref PooledStringBuilder builder, ref string? previous)
+    private static string ReuseString(ref PooledStringBuilder builder, ref string? previous, string? supplied = null, bool cacheLongClass = false)
     {
         // Compare actual output, not input identity: mutable presets, cascades and
         // derived attribute hooks must still be evaluated on an invalidated render.
-        if (previous is null || !builder.AsSpan().SequenceEqual(previous.AsSpan()))
-            previous = builder.ToString();
-        return previous;
+        var output = builder.AsSpan();
+        if (previous is not null && output.SequenceEqual(previous))
+            return previous;
+        if (supplied is not null && output.SequenceEqual(supplied))
+            return previous = supplied;
+        return previous = cacheLongClass && previous is null && output.Length is >= 128 and <= 4096
+            ? RenderedClassCache.GetOrCreate(output)
+            : builder.ToString();
     }
 
     protected virtual void BuildOwnedAttributes(Dictionary<string, object> attrs)

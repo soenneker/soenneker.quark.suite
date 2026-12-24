@@ -18,6 +18,58 @@ public sealed class ChartRenderTests : BunitContext
     private static readonly string[] Labels = ["Jan", "Feb", "Mar"];
 
     [Test]
+    public void Violin_density_matches_direct_gaussian_evaluation()
+    {
+        double[] samples = [0, .005, .123, .425, .5, .913, .995, 1];
+        foreach (double bandwidth in new[] { .015, .05, .25 })
+        {
+            var density = new double[101];
+            AnalyticalChart.AccumulateDensity(samples, bandwidth, density);
+            for (int j = 0; j <= 100; j++)
+            {
+                double expected = samples.Sum(sample => Math.Exp(-.5 * Math.Pow((j / 100d - sample) / bandwidth, 2)));
+                density[j].Should().BeApproximately(expected, 1e-12);
+            }
+        }
+    }
+
+    [Test]
+    public void Stable_specialized_charts_skip_samples_until_data_version_changes()
+    {
+        foreach (var type in new[] { ChartType.Histogram, ChartType.Ecdf, ChartType.Heatmap })
+        {
+            double?[] data = [1, 2, 4];
+            var samples = new CountingReadOnlyList<double?>(data);
+            ChartSeries[] series = [new("Observations", samples)];
+            var chart = Render<Chart>(p => p.Add(c => c.Type, type).Add(c => c.Series, series));
+            int reads = samples.ReadCount;
+            var initial = chart.Markup;
+            chart.Render(p => p.Add(c => c.Series, series));
+            samples.ReadCount.Should().Be(reads);
+            data[2] = 12;
+            chart.Render(p => p.Add(c => c.Series, series).Add(c => c.DataVersion, 1L));
+            samples.ReadCount.Should().BeGreaterThan(reads);
+            chart.Markup.Should().NotBe(initial);
+        }
+    }
+
+    [Test]
+    public void Bar_hit_targets_reflow_when_the_width_or_horizontal_scale_changes()
+    {
+        ChartSeries[] series = [new("Runs", new double[] { 2, 3, 4 })];
+        var chart = Render<Chart>(p => p.Add(c => c.Type, ChartType.Bar).Add(c => c.Series, series));
+        string? Width() => chart.Find("[data-slot=chart-bar]").GetAttribute("width");
+        string? Hit() => chart.Find(".quark-chart-hit-area").GetAttribute("width");
+        string? initialWidth = Width(), initialHit = Hit();
+        chart.Render(p => p.Add(c => c.Options, new ChartOptions { Width = 400 }));
+        Width().Should().NotBe(initialWidth);
+        Hit().Should().NotBe(initialHit);
+        string? resizedWidth = Width();
+        chart.Render(p => p.Add(c => c.XValues, new double[] { 1, 2, 10 }));
+        Width().Should().NotBe(resizedWidth);
+    }
+
+    [Test]
     public void Histogram_includes_upper_endpoint_and_skips_missing_samples()
     {
         ChartSeries[] samples = [new("Runs", new double?[] { 0, null, 1, 2, 2, double.NaN })];

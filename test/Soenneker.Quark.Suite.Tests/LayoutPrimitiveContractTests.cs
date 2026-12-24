@@ -8,6 +8,23 @@ namespace Soenneker.Quark.Suite.Tests;
 public sealed partial class RenderedShadcnParityTests
 {
     [Test]
+    public void Div_replaces_and_clears_optional_events_and_attributes()
+    {
+        int calls = 0;
+        var cut = Render<Div>(p => p.Add(c => c.OnDoubleClick, () => calls++)
+            .Add(c => c.Class, "idle").Add(c => c.Attributes, new Dictionary<string, object> { ["title"] = "before" }));
+        cut.Find("div").TriggerEvent("ondblclick", new MouseEventArgs());
+        calls.Should().Be(1);
+        cut.Render(p => p.Add(c => c.OnDoubleClick, () => calls += 10)
+            .Add(c => c.Class, "active").Add(c => c.Attributes, new Dictionary<string, object>()));
+        cut.Find("div.active").TriggerEvent("ondblclick", new MouseEventArgs());
+        calls.Should().Be(11);
+        cut.Find("div").HasAttribute("title").Should().BeFalse();
+        cut.Render(p => p.Add(c => c.OnDoubleClick, default(Microsoft.AspNetCore.Components.EventCallback<MouseEventArgs>)));
+        cut.Instance.OnDoubleClick.HasDelegate.Should().BeFalse();
+    }
+
+    [Test]
     public void Container_uses_centered_shadcn_style_wrapper_defaults()
     {
         var cut = Render<Container>(parameters => parameters.Add(p => p.ChildContent, "Content"));

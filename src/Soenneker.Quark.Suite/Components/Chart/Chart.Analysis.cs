@@ -15,7 +15,7 @@ public partial class Chart
 
     private string IntervalPath(ChartSeries series, bool band, int barPosition = -1)
     {
-        var path = new StringBuilder();
+        var path = (_pathBuilder ??= new StringBuilder()).Clear();
         for (int i = VisibleStart; i <= VisibleEnd; i++)
         {
             if (ValueAt(series, i) is null || Bounds(series, i) is not { } bounds) continue;
@@ -28,7 +28,8 @@ public partial class Chart
                     x = bar.X + bar.Width / 2;
                 }
                 double y = ValueY(bounds.High);
-                path.Append($"M{F(x - 5)} {F(y)}h10m-5 0V{F(ValueY(bounds.Low))}m-5 0h10");
+                path.Append('M').AppendChartNumber(x - 5).Append(' ').AppendChartNumber(y)
+                    .Append("h10m-5 0V").AppendChartNumber(ValueY(bounds.Low)).Append("m-5 0h10");
                 continue;
             }
 

@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Soenneker.Blazor.Extensions.EventCallback;
-using Soenneker.Utils.PooledStringBuilders;
 
 namespace Soenneker.Quark;
 
@@ -38,46 +37,76 @@ public abstract class InteractiveElement : Element
     [Parameter]
     public EventCallback<MouseEventArgs> OnClick { get; set; }
 
-    /// <summary>
-    /// Gets or sets on double click.
-    /// </summary>
-    [Parameter]
-    public EventCallback<MouseEventArgs> OnDoubleClick { get; set; }
+    private InteractionCallbacks? _callbacks;
 
-    /// <summary>
-    /// Gets or sets on mouse over.
-    /// </summary>
+#pragma warning disable BL0007 // Keep uncommon callbacks off the default instance.
     [Parameter]
-    public EventCallback<MouseEventArgs> OnMouseOver { get; set; }
-
-    /// <summary>
-    /// Gets or sets on mouse out.
-    /// </summary>
-    [Parameter]
-    public EventCallback<MouseEventArgs> OnMouseOut { get; set; }
-
-    /// <summary>
-    /// Gets or sets on key down.
-    /// </summary>
-    [Parameter]
-    public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
-
-    /// <summary>
-    /// Gets or sets on focus.
-    /// </summary>
-    [Parameter]
-    public EventCallback<FocusEventArgs> OnFocus { get; set; }
-
-    /// <summary>
-    /// Gets or sets on blur.
-    /// </summary>
-    [Parameter]
-    public EventCallback<FocusEventArgs> OnBlur { get; set; }
-
-    protected override void BuildOwnedClassAndStyle(ref PooledStringBuilder sty, ref PooledStringBuilder cls)
+    public EventCallback<MouseEventArgs> OnDoubleClick
     {
-        base.BuildOwnedClassAndStyle(ref sty, ref cls);
+        get => _callbacks?.OnDoubleClick ?? default;
+        set
+        {
+            if (_callbacks is not null || !value.Equals(default(EventCallback<MouseEventArgs>)))
+                (_callbacks ??= new()).OnDoubleClick = value;
+        }
     }
+
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnMouseOver
+    {
+        get => _callbacks?.OnMouseOver ?? default;
+        set
+        {
+            if (_callbacks is not null || !value.Equals(default(EventCallback<MouseEventArgs>)))
+                (_callbacks ??= new()).OnMouseOver = value;
+        }
+    }
+
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnMouseOut
+    {
+        get => _callbacks?.OnMouseOut ?? default;
+        set
+        {
+            if (_callbacks is not null || !value.Equals(default(EventCallback<MouseEventArgs>)))
+                (_callbacks ??= new()).OnMouseOut = value;
+        }
+    }
+
+    [Parameter]
+    public EventCallback<KeyboardEventArgs> OnKeyDown
+    {
+        get => _callbacks?.OnKeyDown ?? default;
+        set
+        {
+            if (_callbacks is not null || !value.Equals(default(EventCallback<KeyboardEventArgs>)))
+                (_callbacks ??= new()).OnKeyDown = value;
+        }
+    }
+
+    [Parameter]
+    public EventCallback<FocusEventArgs> OnFocus
+    {
+        get => _callbacks?.OnFocus ?? default;
+        set
+        {
+            if (_callbacks is not null || !value.Equals(default(EventCallback<FocusEventArgs>)))
+                (_callbacks ??= new()).OnFocus = value;
+        }
+    }
+
+    [Parameter]
+    public EventCallback<FocusEventArgs> OnBlur
+    {
+        get => _callbacks?.OnBlur ?? default;
+        set
+        {
+            if (_callbacks is not null || !value.Equals(default(EventCallback<FocusEventArgs>)))
+                (_callbacks ??= new()).OnBlur = value;
+        }
+    }
+
+#pragma warning restore BL0007
 
     protected override void BuildOwnedAttributes(Dictionary<string, object> attrs)
     {
@@ -92,23 +121,24 @@ public abstract class InteractiveElement : Element
             attrs["aria-haspopup"] = AriaHasPopup;
 
 
-        if (OnDoubleClick.HasDelegate)
-            SetEventAttribute(attrs, "ondblclick", OnDoubleClick);
+        if (_callbacks is null) return;
+        if (_callbacks.OnDoubleClick.HasDelegate)
+            SetEventAttribute(attrs, "ondblclick", _callbacks.OnDoubleClick);
 
-        if (OnMouseOver.HasDelegate)
-            SetEventAttribute(attrs, "onmouseover", OnMouseOver);
+        if (_callbacks.OnMouseOver.HasDelegate)
+            SetEventAttribute(attrs, "onmouseover", _callbacks.OnMouseOver);
 
-        if (OnMouseOut.HasDelegate)
-            SetEventAttribute(attrs, "onmouseout", OnMouseOut);
+        if (_callbacks.OnMouseOut.HasDelegate)
+            SetEventAttribute(attrs, "onmouseout", _callbacks.OnMouseOut);
 
-        if (OnKeyDown.HasDelegate)
-            SetEventAttribute(attrs, "onkeydown", OnKeyDown);
+        if (_callbacks.OnKeyDown.HasDelegate)
+            SetEventAttribute(attrs, "onkeydown", _callbacks.OnKeyDown);
 
-        if (OnFocus.HasDelegate)
-            SetEventAttribute(attrs, "onfocus", OnFocus);
+        if (_callbacks.OnFocus.HasDelegate)
+            SetEventAttribute(attrs, "onfocus", _callbacks.OnFocus);
 
-        if (OnBlur.HasDelegate)
-            SetEventAttribute(attrs, "onblur", OnBlur);
+        if (_callbacks.OnBlur.HasDelegate)
+            SetEventAttribute(attrs, "onblur", _callbacks.OnBlur);
     }
 
     protected virtual Task HandleClick(MouseEventArgs e) => OnClick.InvokeIfHasDelegate(e);

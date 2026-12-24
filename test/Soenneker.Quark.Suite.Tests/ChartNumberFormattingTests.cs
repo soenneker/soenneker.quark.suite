@@ -22,6 +22,27 @@ public sealed class ChartNumberFormattingTests
     }
 
     [Test]
+    public void Fast_coordinates_match_runtime_formatting_at_rounding_boundaries()
+    {
+        var random = new Random(4721);
+        for (int i = 0; i < 5000; i++)
+        {
+            double value = random.Next(-1_000_000_000, 1_000_000_000) / 1000d;
+            Check(value);
+            Check(value + .0005);
+            Check(Math.BitIncrement(value + .0005));
+            Check(Math.BitDecrement(value + .0005));
+            Check(random.NextDouble() * 2000 - 1000);
+        }
+        Check(-0d);
+        Check(double.Epsilon);
+        Check(-double.Epsilon);
+
+        static void Check(double value) =>
+            ChartNumberFormatting.Format(value).Should().Be(value.ToString("0.###", CultureInfo.InvariantCulture));
+    }
+
+    [Test]
     public void Extreme_coordinates_can_exceed_the_stack_buffer()
     {
         double value = double.MaxValue;

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -60,12 +61,34 @@ public partial class AnalyticalChart
         }
     }
 
+    private readonly StringBuilder _path = new();
+
+    private static int Scan(ChartSeries row, ref double low, ref double high)
+    {
+        int count = 0;
+        var values = row.Values;
+        for (int i = 0; i < values.Count; i++)
+        {
+            if (values[i] is not double sample || !double.IsFinite(sample)) continue;
+            low = Math.Min(low, sample);
+            high = Math.Max(high, sample);
+            count++;
+        }
+        return count;
+    }
+
     private void Distributions(ChartSeries[] rows)
     {
-        var groups = rows.Select(r => (Row: r, Data: r.Values.OfType<double>().Where(double.IsFinite).Order().ToArray()))
-                         .Where(g => g.Data.Length > 0).ToArray();
-        if (groups.Length == 0) return;
-        double low = groups.Min(g => g.Data[0]), high = groups.Max(g => g.Data[^1]);
+        double low = double.PositiveInfinity, high = double.NegativeInfinity;
+        int groupCount = 0, maxCount = 0;
+        foreach (var row in rows)
+        {
+            int count = Scan(row, ref low, ref high);
+            if (count == 0) continue;
+            rows[groupCount++] = row;
+            maxCount = Math.Max(maxCount, count);
+        }
+        if (groupCount == 0) return;
         if (low == high)
         {
             double pad = Math.Max(.5, Math.Abs(low) * .05);
@@ -73,23 +96,37 @@ public partial class AnalyticalChart
             high = Math.Min(double.MaxValue, high + pad);
         }
         if (Type == ChartType.Violin)
-        {
             Axis(low, high, false, Options.FormatValue);
-            for (int i = 0; i < groups.Length; i++)
-                Violin(groups[i].Row, groups[i].Data, i, groups.Length, low, high);
-            return;
+        else
+        {
+            for (int i = 0; i < groupCount; i++)
+                _legend.Add((rows[i].Name, rows[i].Color ?? Color(i)));
+            Axis(low, high, true, XText);
+            if (Type == ChartType.Histogram)
+            {
+                Histogram(rows.AsSpan(0, groupCount), low, high, maxCount);
+                return;
+            }
+            Axis(0, 1, false, v => v.ToString("P0"));
         }
 
-        for (int i = 0; i < groups.Length; i++)
-            _legend.Add((groups[i].Row.Name, groups[i].Row.Color ?? Color(i)));
-        Axis(low, high, true, XText);
-        if (Type == ChartType.Ecdf)
+        var buffer = ArrayPool<double>.Shared.Rent(maxCount);
+        try
         {
-            Axis(0, 1, false, v => v.ToString("P0"));
-            for (int i = 0; i < groups.Length; i++)
+            for (int i = 0; i < groupCount; i++)
             {
-                var (row, data) = groups[i];
-                var path = new StringBuilder($"M{Point(Left,Bottom)}");
+                var row = rows[i];
+                int count = 0;
+                for (int j = 0; j < row.Values.Count; j++)
+                    if (row.Values[j] is double v && double.IsFinite(v)) buffer[count++] = v;
+                var data = buffer.AsSpan(0, count);
+                data.Sort();
+                if (Type == ChartType.Violin)
+                {
+                    Violin(row, data, i, groupCount, low, high);
+                    continue;
+                }
+                var path = _path.Clear().Append('M').AppendChartNumber(Left).Append(' ').AppendChartNumber(Bottom);
                 for (int j = 0; j < data.Length; j++)
                 {
                     if (j + 1 < data.Length && data[j] == data[j + 1]) continue;
@@ -99,61 +136,112 @@ public partial class AnalyticalChart
                 path.Append('H').AppendChartNumber(Right);
                 _marks.Add((path.ToString(), row.Color ?? Color(i), $"{row.Name}, {data.Length} observations", false));
             }
-            return;
         }
-
-        int bins = Options.HistogramBins == 0 ? Math.Clamp((int)Math.Ceiling(Math.Sqrt(groups.Max(g => g.Data.Length))), 1, 100)
-            : Math.Clamp(Options.HistogramBins, 1, 1000);
-        int[][] counts = groups.Select(g =>
+        finally
         {
-            var values = new int[bins];
-            foreach (double sample in g.Data)
-                values[Math.Clamp((int)(Fraction(sample, low, high) * bins), 0, bins - 1)]++;
-            return values;
-        }).ToArray();
-        int peak = counts.Max(group => group.Max());
-        Axis(0, peak, false, v => v.ToString("0.##"));
-        double slot = Width / bins / groups.Length;
-        for (int i = 0; i < groups.Length; i++)
-        for (int j = 0; j < bins; j++)
-        {
-            int count = counts[i][j];
-            if (count == 0) continue;
-            double x = Left + (j * groups.Length + i) * slot;
-            string bounds = $"{XText(double.Lerp(low, high, (double)j / bins))} – {XText(double.Lerp(low, high, (j + 1d) / bins))}";
-            _marks.Add((Rect(x, Bottom - Height * count / peak, x + slot * .96, Bottom),
-                groups[i].Row.Color ?? Color(i), $"{groups[i].Row.Name}, {bounds}, count {count}", true));
+            ArrayPool<double>.Shared.Return(buffer);
         }
     }
 
-    private void Violin(ChartSeries row, double[] data, int index, int total, double low, double high)
+    private void Histogram(ReadOnlySpan<ChartSeries> rows, double low, double high, int maxCount)
+    {
+        int bins = Options.HistogramBins == 0 ? Math.Clamp((int)Math.Ceiling(Math.Sqrt(maxCount)), 1, 100)
+            : Math.Clamp(Options.HistogramBins, 1, 1000);
+        var counts = new int[checked(rows.Length * bins)];
+        int peak = 0;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var values = rows[i].Values;
+            for (int j = 0; j < values.Count; j++)
+            {
+                if (values[j] is not double sample || !double.IsFinite(sample)) continue;
+                int bin = Math.Clamp((int)(Fraction(sample, low, high) * bins), 0, bins - 1);
+                peak = Math.Max(peak, ++counts[i * bins + bin]);
+            }
+        }
+        Axis(0, peak, false, v => v.ToString("0.##"));
+        double slot = Width / bins / rows.Length;
+        for (int i = 0; i < rows.Length; i++)
+        for (int j = 0; j < bins; j++)
+        {
+            int count = counts[i * bins + j];
+            if (count == 0) continue;
+            double x = Left + (j * rows.Length + i) * slot;
+            string bounds = $"{XText(double.Lerp(low, high, (double)j / bins))} – {XText(double.Lerp(low, high, (j + 1d) / bins))}";
+            _marks.Add((Rect(x, Bottom - Height * count / peak, x + slot * .96, Bottom),
+                rows[i].Color ?? Color(i), $"{rows[i].Name}, {bounds}, count {count}", true));
+        }
+    }
+
+    private void Violin(ChartSeries row, Span<double> data, int index, int total, double low, double high)
     {
         double slot = Width / total, center = Left + (index + .5) * slot;
-        var samples = data.Select(v => Fraction(v, low, high)).ToArray();
-        double mean = samples.Average();
-        double sigma = Math.Sqrt(samples.Average(v => (v - mean) * (v - mean)));
+        double median = double.Lerp(data[(data.Length - 1) / 2], data[data.Length / 2], .5);
+        double mean = 0;
+        for (int j = 0; j < data.Length; j++)
+        {
+            data[j] = Fraction(data[j], low, high);
+            mean += data[j];
+        }
+        mean /= data.Length;
+        double variance = 0;
+        foreach (double v in data) variance += (v - mean) * (v - mean);
+        double sigma = Math.Sqrt(variance / data.Length);
         double bandwidth = Math.Max(.015, 1.06 * sigma * Math.Pow(data.Length, -.2));
         // Gaussian kernel density on a common normalized vertical scale.
-        double[] density = new double[101];
-        for (int j = 0; j < density.Length; j++)
-            foreach (double sample in samples)
-            {
-                double z = (j / 100d - sample) / bandwidth;
-                density[j] += Math.Exp(-.5 * z * z);
-            }
-        double scale = slot * .4 / density.Max();
-        var path = new StringBuilder("M");
+        Span<double> density = stackalloc double[101];
+        density.Clear();
+        AccumulateDensity(data, bandwidth, density);
+        double peak = 0;
+        foreach (double v in density) peak = Math.Max(peak, v);
+        double scale = slot * .4 / peak;
+        var path = _path.Clear().Append('M');
         for (int side = 0; side < 2; side++)
         for (int j = 0; j <= 100; j++)
         {
             int k = side == 0 ? j : 100 - j;
-            path.Append(Point(center + (side == 0 ? -1 : 1) * density[k] * scale, Bottom - Height * k / 100)).Append(' ');
+            path.AppendChartNumber(center + (side == 0 ? -1 : 1) * density[k] * scale).Append(' ')
+                .AppendChartNumber(Bottom - Height * k / 100).Append(' ');
         }
-        double median = double.Lerp(data[(data.Length - 1) / 2], data[data.Length / 2], .5);
         _marks.Add((path.Append('Z').ToString(), row.Color ?? Color(index), $"{row.Name}, median {Options.FormatValue(median)}", true));
         double y = Bottom - Height * Fraction(median, low, high);
         _marks.Add(($"M{Point(center - 9,y)}h18", "currentColor", Options.FormatValue(median), false));
         if (Options.ShowXAxis) _labels.Add((center, Bottom + 20, row.Name, "middle"));
+    }
+
+    internal static void AccumulateDensity(ReadOnlySpan<double> samples, double bandwidth, Span<double> density)
+    {
+        // On an evenly spaced grid the ratio of consecutive Gaussian weights
+        // decreases by a constant factor. Start at the peak and walk outwards
+        // so a narrow kernel never has to recover from an underflowed tail.
+        int last = density.Length - 1;
+        double step = 1 / (last * bandwidth);
+        double decay = Math.Exp(-step * step);
+        foreach (double sample in samples)
+        {
+            double position = sample * last;
+            int nearest = (int)Math.Round(position);
+            double z = (nearest - position) * step;
+            double weight = Math.Exp(-.5 * z * z);
+            density[nearest] += weight;
+
+            double ratio = Math.Exp(-step * (z + .5 * step));
+            double current = weight;
+            for (int j = nearest + 1; j <= last; j++)
+            {
+                current *= ratio;
+                density[j] += current;
+                ratio *= decay;
+            }
+            ratio = Math.Exp(step * (z - .5 * step));
+            current = weight;
+            for (int j = nearest - 1; j >= 0; j--)
+            {
+                current *= ratio;
+                density[j] += current;
+                ratio *= decay;
+            }
+        }
     }
 
     private void Ranges(ChartSeries[] rows)
@@ -204,7 +292,7 @@ public partial class AnalyticalChart
         int n = rows.Max(r => r.Values.Count);
         var complete = rows.Where(r => r.Values.Count == n && r.Values.All(v => v is double d && double.IsFinite(d))).ToArray();
         if (n < 2 || complete.Length == 0) return;
-        var paths = complete.Select(_ => new StringBuilder("M")).ToArray();
+        var axes = new (double X, double Low, double High, string Name)[n];
         for (int j = 0; j < n; j++)
         {
             double x = Left + Width * j / (n - 1);
@@ -212,16 +300,26 @@ public partial class AnalyticalChart
             _grid.Add($"M{Point(x,Top)}V{F(Bottom)}");
             _labels.Add((x, Top - 12, Options.FormatValue(high), "middle"));
             _labels.Add((x, Bottom + 10, Options.FormatValue(low), "middle"));
-            _labels.Add((x, Bottom + 27, Name(j), "middle"));
-            for (int i = 0; i < complete.Length; i++)
-                paths[i].Append(Point(x, Bottom - Height * Fraction(complete[i].Values[j]!.Value, low, high))).Append(' ');
+            string name = Name(j);
+            _labels.Add((x, Bottom + 27, name, "middle"));
+            axes[j] = (x, low, high, name);
         }
+        var details = new StringBuilder();
         for (int i = 0; i < complete.Length; i++)
         {
             var row = complete[i];
             _legend.Add((row.Name, row.Color ?? Color(i)));
-            string details = string.Join(", ", row.Values.Select((v,j) => $"{Name(j)} {Options.FormatValue(v!.Value)}"));
-            _marks.Add((paths[i].ToString(), row.Color ?? Color(i), $"{row.Name}, {details}", false));
+            details.Clear().Append(row.Name);
+            _path.Clear().Append('M');
+            for (int j = 0; j < n; j++)
+            {
+                var axis = axes[j];
+                double value = row.Values[j]!.Value;
+                _path.AppendChartNumber(axis.X).Append(' ')
+                    .AppendChartNumber(Bottom - Height * Fraction(value, axis.Low, axis.High)).Append(' ');
+                details.Append(", ").Append(axis.Name).Append(' ').Append(Options.FormatValue(value));
+            }
+            _marks.Add((_path.ToString(), row.Color ?? Color(i), details.ToString(), false));
         }
     }
 
@@ -229,9 +327,9 @@ public partial class AnalyticalChart
     {
         int n = rows.Max(r => r.Values.Count);
         if (n < 2 || rows.Length < 2) return;
-        var data = rows.SelectMany(r => r.Values).OfType<double>().Where(double.IsFinite).ToArray();
-        if (data.Length == 0) return;
-        double low = data.Min(), high = data.Max();
+        double low = double.PositiveInfinity, high = double.NegativeInfinity;
+        foreach (var row in rows) Scan(row, ref low, ref high);
+        if (low >= high) return;
         double dx = Width / (n - 1), dy = Height / (rows.Length - 1);
         for (int j = 0; j < n; j++)
             if (Options.ShowXAxis && j % Math.Max(1, (int)Math.Ceiling((double)n / Math.Max(1, Options.MaximumXAxisLabels))) == 0)
@@ -245,13 +343,15 @@ public partial class AnalyticalChart
         for (int k = 1; k <= levels; k++)
         {
             double level = (double)k / (levels + 1);
-            var path = new StringBuilder();
+            var path = _path.Clear();
+            double threshold = double.Lerp(low, high, level);
             for (int i = 0; i < rows.Length - 1; i++)
             for (int j = 0; j + 1 < Math.Min(rows[i].Values.Count, rows[i + 1].Values.Count); j++)
             {
                 if (rows[i].Values[j] is not double a || rows[i].Values[j+1] is not double b ||
                     rows[i+1].Values[j+1] is not double c || rows[i+1].Values[j] is not double d ||
                     !double.IsFinite(a) || !double.IsFinite(b) || !double.IsFinite(c) || !double.IsFinite(d)) continue;
+                if ((a < threshold) == (b < threshold) && (a < threshold) == (c < threshold) && (a < threshold) == (d < threshold)) continue;
                 double x = Left + dx * j, y = Bottom - dy * i;
                 a = Fraction(a, low, high);
                 b = Fraction(b, low, high);

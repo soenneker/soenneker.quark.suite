@@ -1,7 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 
 namespace Soenneker.Quark;
 
@@ -29,16 +29,21 @@ public partial class Chart
         }
     }
 
-    private sealed class ItemEvents(Chart owner, int index, int series)
+    // Keep each delegate target identical to its Blazor receiver. The renderer can
+    // then store the delegate directly instead of boxing a callback on every update.
+    private sealed class ItemEvents(Chart owner, int index, int series) : IHandleEvent
     {
-        private EventCallback _hover, _press, _focus, _complete, _click;
-        private EventCallback<KeyboardEventArgs> _keyDown;
-        internal EventCallback Hover => _hover.HasDelegate ? _hover : _hover = EventCallback.Factory.Create(owner.HoverEvents, HandleHover);
-        internal EventCallback Press => _press.HasDelegate ? _press : _press = EventCallback.Factory.Create(owner.HoverEvents, HandlePress);
-        internal EventCallback Focus => _focus.HasDelegate ? _focus : _focus = EventCallback.Factory.Create(owner.HoverEvents, HandleFocus);
-        internal EventCallback Complete => _complete.HasDelegate ? _complete : _complete = EventCallback.Factory.Create(owner, HandleComplete);
-        internal EventCallback Click => _click.HasDelegate ? _click : _click = EventCallback.Factory.Create(owner, HandleClick);
-        internal EventCallback<KeyboardEventArgs> KeyDown => _keyDown.HasDelegate ? _keyDown : _keyDown = EventCallback.Factory.Create<KeyboardEventArgs>(owner, HandleKeyDown);
+        private Action? _hover;
+        private Func<Task>? _press, _focus;
+        private ItemActions? _actions;
+
+        internal EventCallback Hover => new(this, _hover ??= HandleHover);
+        internal EventCallback Press => new(this, _press ??= HandlePress);
+        internal EventCallback Focus => new(this, _focus ??= HandleFocus);
+        internal ItemActions Actions => _actions ??= new(owner, index, series);
+
+        public Task HandleEventAsync(EventCallbackWorkItem callback, object? argument) =>
+            owner.HoverEvents.HandleEventAsync(callback, argument);
 
         private void HandleHover()
         {
@@ -49,16 +54,5 @@ public partial class Chart
 
         private Task HandlePress() => series == -1 ? owner.HoverEvents.PressCategory(index) : owner.HoverEvents.PressPoint(index, series);
         private Task HandleFocus() => owner.HoverEvents.FocusPoint(index, series);
-        private Task HandleComplete() => owner.CompleteRangeSelection(index);
-        private Task HandleKeyDown(KeyboardEventArgs args) => series == -2 ? owner.HandleSliceKeyDown(args, index) : owner.HandlePointKeyDown(args, index, series);
-        private Task HandleClick()
-        {
-            if (series == -3)
-            {
-                owner.ToggleSeries(index);
-                return Task.CompletedTask;
-            }
-            return series == -2 ? owner.SelectSlice(index) : owner.Options.EnableRangeSelection ? Task.CompletedTask : owner.SelectPoint(index, series);
-        }
     }
 }
