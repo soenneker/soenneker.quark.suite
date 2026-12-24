@@ -53,16 +53,20 @@ else
                 if (point.Y > ymax) ymax = point.Y;
                 if (bubble && point.Size > largest) largest = point.Size;
             }
+            if ((Options.LogarithmicX && xmin <= 0) || (Options.LogarithmicY && ymin <= 0))
+                throw new ArgumentException("Logarithmic coordinates must be positive.");
+            double X(double v) => Options.LogarithmicX ? Math.Log(v) : v;
+            double Y(double v) => Options.LogarithmicY ? Math.Log(v) : v;
             <path d="M55 20V280H770" stroke="currentColor" fill="none" />
             @for (int tick = 0; tick < (xmin == xmax ? 1 : 2); tick++)
             {
                 double x = tick == 0 ? xmin : xmax;
-                <ChartSvgLabel X="@(76 + 670 * ChartNumberFormatting.Fraction(x,xmin,xmax))" Y="300" Text="@Options.FormatValue(x)" />
+                <ChartSvgLabel X="@(76 + 670 * ChartNumberFormatting.Fraction(X(x),X(xmin),X(xmax)))" Y="300" Text="@Options.FormatValue(x)" />
             }
             @for (int tick = 0; tick < (ymin == ymax ? 1 : 2); tick++)
             {
                 double y = tick == 0 ? ymin : ymax;
-                <ChartSvgLabel X="48" Y="@(256 - 214 * ChartNumberFormatting.Fraction(y,ymin,ymax))" Anchor="end" Text="@Options.FormatValue(y)" />
+                <ChartSvgLabel X="48" Y="@(256 - 214 * ChartNumberFormatting.Fraction(Y(y),Y(ymin),Y(ymax)))" Anchor="end" Text="@Options.FormatValue(y)" />
             }
             @foreach (var (r,p) in points)
             {
@@ -70,7 +74,7 @@ else
                 var description = bubble
                     ? $"{series.Name}: ({Options.FormatValue(p.X)}, {Options.FormatValue(p.Y)}), size {Options.FormatValue(p.Size)}"
                     : $"{series.Name}: ({Options.FormatValue(p.X)}, {Options.FormatValue(p.Y)})";
-                <circle cx="@ChartNumberFormatting.Format(76 + 670 * ChartNumberFormatting.Fraction(p.X,xmin,xmax))" cy="@ChartNumberFormatting.Format(256 - 214 * ChartNumberFormatting.Fraction(p.Y,ymin,ymax))" r="@ChartNumberFormatting.Format(bubble ? 20 * Math.Sqrt(p.Size / largest) : 4)" fill="@Color(indices[r],series)" fill-opacity=".75" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
+                <circle cx="@ChartNumberFormatting.Format(76 + 670 * ChartNumberFormatting.Fraction(X(p.X),X(xmin),X(xmax)))" cy="@ChartNumberFormatting.Format(256 - 214 * ChartNumberFormatting.Fraction(Y(p.Y),Y(ymin),Y(ymax)))" r="@ChartNumberFormatting.Format(bubble ? 20 * Math.Sqrt(p.Size / largest) : 4)" fill="@Color(indices[r],series)" fill-opacity=".75" tabindex="0" role="img" aria-label="@description"><title>@description</title></circle>
             }
         }
         else if (Type == ChartType.Radar)

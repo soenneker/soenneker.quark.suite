@@ -19,6 +19,24 @@ namespace Soenneker.Quark;
 /// </remarks>
 public sealed class ChartOptions
 {
+    /// <summary>Logarithmically space positive XValues, scatter or bubble coordinates.</summary>
+    public bool LogarithmicX { get; init; }
+
+    /// <summary>Use a logarithmic vertical scale on Cartesian charts. Values must be positive. IncludeZero is ignored.</summary>
+    public bool LogarithmicY { get; init; }
+
+    /// <summary>Format numeric X coordinates when explicit labels are absent. Time series can use Unix milliseconds.</summary>
+    public Func<double, string>? XValueFormatter { get; init; }
+
+    /// <summary>Threshold lines and shaded regions within the Cartesian Y domain.</summary>
+    public IReadOnlyList<ChartReference> References { get; init; } = [];
+
+    /// <summary>Equal-width histogram bins. Zero selects the square root of the sample count, capped at 100.</summary>
+    public int HistogramBins { get; init; }
+
+    /// <summary>Baseline for the two arms of a tornado plot.</summary>
+    public double TornadoBaseline { get; init; }
+
 
     /// <summary>Maximum Cartesian samples displayed at once. Larger datasets expose window navigation. Minimum two; defaults to 2000.</summary>
     public int MaximumVisiblePoints { get; init; } = 2000;

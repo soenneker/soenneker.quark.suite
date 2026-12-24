@@ -1,0 +1,157 @@
+<Card Class="chart-gallery-card" Padding="Padding.Is4">
+    <H3>@Heading(Category)</H3>
+    <Paragraph>@Description(Category)</Paragraph>
+    <Div Class="chart-gallery-analysis">
+        @switch (Category)
+        {
+            case "Histogram":
+                <Chart Type="ChartType.Histogram" AriaLabel="Run time distribution"
+                       Series="@(new[] { new ChartSeries("Runs", new double[] { 12, 13, 15, 16, 17, 18, 18, 19, 19, 19, 20, 21, 21, 21, 22, 22, 22, 23, 23, 23, 24, 25, 26, 27, 29, 32, 38, 40, 42, 51 }) })"
+                       Options="@(new ChartOptions { Palette = ["#2563eb"], HistogramBins = 10, Unit = " ms", PaddingRight = 55 })" />
+                break;
+            case "Ecdf":
+                <Chart Type="ChartType.Ecdf" AriaLabel="Completion probability"
+                       Series="@(new[] { new ChartSeries("Runs", new double[] { 10, 12, 13, 15, 16, 16, 17, 17, 17, 18, 19, 22, 22, 24, 25, 28, 30, 35, 48, 60 }) })"
+                       Options="@(new ChartOptions { Unit = " ms", PaddingRight = 55 })" />
+                break;
+            case "RangeBar":
+                <Chart Type="ChartType.RangeBar" AriaLabel="Concurrent tasks"
+                       Series="@(new[] { new ChartSeries("Prepare", new double[] { 0, 9 }), new ChartSeries("Compute A", new double[] { 9, 39 }), new ChartSeries("Compute B", new double[] { 10, 52 }), new ChartSeries("Validate", new double[] { 39, 58 }), new ChartSeries("Export", new double[] { 58, 68 }) })"
+                       Options="@(new ChartOptions { Unit = " s" })" />
+                break;
+            case "Violin":
+                <Chart Type="ChartType.Violin" AriaLabel="Response time by strategy"
+                       Series="@(new[] { new ChartSeries("Serial", new double[] { 22, 23, 25, 25, 25, 26, 26, 27, 28, 31, 33, 37, 40, 42 }), new ChartSeries("Parallel", new double[] { 11, 13, 14, 14, 15, 15, 16, 16, 17, 19, 23, 25 }), new ChartSeries("Adaptive", new double[] { 8, 9, 10, 10, 12, 14, 18, 19, 20, 20, 21, 22 }) })"
+                       Options="@(new ChartOptions { Unit = " ms", PaddingLeft = 64 })" />
+                break;
+            case "Contour":
+                <Chart Type="ChartType.Contour" AriaLabel="Throughput by load and worker count" Labels="@(new[] { "10", "20", "30", "40", "50", "60", "70" })"
+                       Series="@(new[] { new ChartSeries("1", new double[] { 1, 3, 5, 6, 5, 3, 2 }), new ChartSeries("2", new double[] { 2, 6, 10, 12, 11, 8, 5 }), new ChartSeries("3", new double[] { 4, 8, 14, 20, 18, 12, 7 }), new ChartSeries("4", new double[] { 3, 7, 13, 18, 20, 16, 10 }), new ChartSeries("5", new double[] { 2, 5, 9, 12, 15, 12, 8 }), new ChartSeries("6", new double[] { 1, 3, 4, 7, 9, 7, 5 }) })"
+                       Options="@(new ChartOptions { YAxisTicks = 5, Palette = ["#0891b2", "#0d9488", "#2563eb", "#7c3aed", "#db2777"] })" />
+                break;
+            case "ParallelCoordinates":
+                <Chart Type="ChartType.ParallelCoordinates" AriaLabel="Resource tradeoffs" Labels="@(new[] { "Workers", "RAM (GB)", "Time (s)", "Cost ($)", "CPU (%)" })"
+                       Series="@(new[] { new ChartSeries("Run A", new double[] { 4, 16, 30, 12, 62 }), new ChartSeries("Run B", new double[] { 8, 32, 20, 15, 83 }), new ChartSeries("Run C", new double[] { 12, 24, 18, 18, 76 }), new ChartSeries("Run D", new double[] { 16, 48, 14, 31, 95 }) })"
+                       Options="@(new ChartOptions { PaddingRight = 62 })" />
+                break;
+            case "Tornado":
+                <Chart Type="ChartType.Tornado" AriaLabel="Sensitivity to input changes"
+                       Series="@(new[] { new ChartSeries("Capacity", new double[] { 82, 127 }), new ChartSeries("Demand", new double[] { 61, 134 }), new ChartSeries("Delay", new double[] { 92, 119 }), new ChartSeries("Retries", new double[] { 96, 108 }), new ChartSeries("Batch size", new double[] { 99, 104 }) })"
+                       Options="@(new ChartOptions { TornadoBaseline = 100 })" />
+                break;
+            case "RangeArea":
+                <Chart Type="ChartType.RangeArea" AriaLabel="Forecast uncertainty" Labels="@(new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" })"
+                       Series="@(new[] { new ChartSeries("Median", new double[] { 15, 22, 18, 32, 38, 34, 49 }) { Intervals = [new(10, 20), new(15, 29), new(12, 27), new(22, 44), new(29, 50), new(21, 48), new(33, 65)] } })"
+                       Options="@(new ChartOptions { Palette = ["#2563eb"], Curve = ChartCurve.Linear, References = [new(45, "Target", Color: "#d97706"), new(10, "Normal", 25, "#0d9488")] })" />
+                break;
+            case "Linked":
+                <Chart @ref="_first" Link="_link" XValues="_times" Series="_latency" Options="_options" AriaLabel="Latency in milliseconds" />
+                <Chart Link="_link" XValues="_times" Series="_jobs" Options="_steps" AriaLabel="Active jobs" />
+                <Button OnClick="Reset">Reset zoom</Button>
+                break;
+        }
+    </Div>
+</Card>
+
+@code {
+    [Parameter] public string Category { get; set; } = "";
+    private Chart? _first;
+    private readonly ChartLink _link = new();
+    private void Reset() => _first?.ResetZoom();
+    private static readonly double[] _times = [1767225600000, 1767225660000, 1767225780000, 1767225840000, 1767225900000, 1767226020000];
+    private static string Time(double x) => DateTimeOffset.FromUnixTimeMilliseconds((long)x).ToString("HH:mm");
+    private static readonly ChartOptions _options = new() { LogarithmicY = true, PaddingRight = 48, XValueFormatter = Time, EnableRangeSelection = true, ZoomOnRangeSelection = true, Curve = ChartCurve.Linear };
+    private static readonly ChartOptions _steps = new() { Curve = ChartCurve.Step, PaddingRight = 48, XValueFormatter = Time, EnableRangeSelection = true, ZoomOnRangeSelection = true };
+    private static readonly ChartSeries[] _latency = [new("Latency (ms)", new double[] { 2, 8, 95, 240, 36, 4 }) { Color = "#2563eb", Intervals = [new(1, 4), new(5, 12), new(50, 160), new(180, 400), new(16, 60), new(2, 7)] }];
+    private static readonly ChartSeries[] _jobs = [new("Jobs", new double[] { 3, 8, 15, 18, 10, 2 }) { Color = "#0d9488" }];
+
+    private static string Heading(string category) => category switch
+    {
+        "Histogram" => "Run time distribution",
+        "Ecdf" => "Completion probability",
+        "RangeBar" => "Concurrent tasks",
+        "Violin" => "Response time by strategy",
+        "Contour" => "Throughput by load and worker count",
+        "ParallelCoordinates" => "Resource tradeoffs",
+        "Tornado" => "Sensitivity to input changes",
+        "RangeArea" => "Forecast uncertainty",
+        "Linked" => "Latency and active jobs",
+        _ => ""
+    };
+
+    private static string Description(string category) => category switch
+    {
+        "Histogram" => "Each bar counts runs in an equal time interval.",
+        "Ecdf" => "Read up from a duration to see the percentage of runs completed by that time.",
+        "RangeBar" => "Start and finish times in seconds from the beginning of a run.",
+        "Violin" => "Wider regions indicate more observations. A short line marks each median.",
+        "Contour" => "Columns show concurrent jobs and rows show workers. Each isoline connects equal throughput values.",
+        "ParallelCoordinates" => "Each run connects its readings across independently scaled axes.",
+        "Tornado" => "The two arms show the low and high scenarios relative to the baseline of 100.",
+        "RangeArea" => "The central estimate sits inside the 10th to 90th percentile band.",
+        "Linked" => "Hover to compare times or drag across either chart to zoom both. Latency uses a log scale with error bars. Times are UTC.",
+        _ => ""
+    };
+
+    public static string Example(string category) => category switch
+    {
+        "Histogram" => """
+            <Chart Type="ChartType.Histogram" AriaLabel="Run time distribution"
+                   Series="@(new[] { new ChartSeries("Runs", new double[] { 12, 13, 15, 16, 17, 18, 18, 19, 19, 19, 20, 21, 21, 21, 22, 22, 22, 23, 23, 23, 24, 25, 26, 27, 29, 32, 38, 40, 42, 51 }) })"
+                   Options="@(new ChartOptions { Palette = ["#2563eb"], HistogramBins = 10, Unit = " ms", PaddingRight = 55 })" />
+            """,
+        "Ecdf" => """
+            <Chart Type="ChartType.Ecdf" AriaLabel="Completion probability"
+                   Series="@(new[] { new ChartSeries("Runs", new double[] { 10, 12, 13, 15, 16, 16, 17, 17, 17, 18, 19, 22, 22, 24, 25, 28, 30, 35, 48, 60 }) })"
+                   Options="@(new ChartOptions { Unit = " ms", PaddingRight = 55 })" />
+            """,
+        "RangeBar" => """
+            <Chart Type="ChartType.RangeBar" AriaLabel="Concurrent tasks"
+                   Series="@(new[] { new ChartSeries("Prepare", new double[] { 0, 9 }), new ChartSeries("Compute A", new double[] { 9, 39 }), new ChartSeries("Compute B", new double[] { 10, 52 }), new ChartSeries("Validate", new double[] { 39, 58 }), new ChartSeries("Export", new double[] { 58, 68 }) })"
+                   Options="@(new ChartOptions { Unit = " s" })" />
+            """,
+        "Violin" => """
+            <Chart Type="ChartType.Violin" AriaLabel="Response time by strategy"
+                   Series="@(new[] { new ChartSeries("Serial", new double[] { 22, 23, 25, 25, 25, 26, 26, 27, 28, 31, 33, 37, 40, 42 }), new ChartSeries("Parallel", new double[] { 11, 13, 14, 14, 15, 15, 16, 16, 17, 19, 23, 25 }), new ChartSeries("Adaptive", new double[] { 8, 9, 10, 10, 12, 14, 18, 19, 20, 20, 21, 22 }) })"
+                   Options="@(new ChartOptions { Unit = " ms", PaddingLeft = 64 })" />
+            """,
+        "Contour" => """
+            <Chart Type="ChartType.Contour" AriaLabel="Throughput by load and worker count" Labels="@(new[] { "10", "20", "30", "40", "50", "60", "70" })"
+                   Series="@(new[] { new ChartSeries("1", new double[] { 1, 3, 5, 6, 5, 3, 2 }), new ChartSeries("2", new double[] { 2, 6, 10, 12, 11, 8, 5 }), new ChartSeries("3", new double[] { 4, 8, 14, 20, 18, 12, 7 }), new ChartSeries("4", new double[] { 3, 7, 13, 18, 20, 16, 10 }), new ChartSeries("5", new double[] { 2, 5, 9, 12, 15, 12, 8 }), new ChartSeries("6", new double[] { 1, 3, 4, 7, 9, 7, 5 }) })"
+                   Options="@(new ChartOptions { YAxisTicks = 5, Palette = ["#0891b2", "#0d9488", "#2563eb", "#7c3aed", "#db2777"] })" />
+            """,
+        "ParallelCoordinates" => """
+            <Chart Type="ChartType.ParallelCoordinates" AriaLabel="Resource tradeoffs" Labels="@(new[] { "Workers", "RAM (GB)", "Time (s)", "Cost ($)", "CPU (%)" })"
+                   Series="@(new[] { new ChartSeries("Run A", new double[] { 4, 16, 30, 12, 62 }), new ChartSeries("Run B", new double[] { 8, 32, 20, 15, 83 }), new ChartSeries("Run C", new double[] { 12, 24, 18, 18, 76 }), new ChartSeries("Run D", new double[] { 16, 48, 14, 31, 95 }) })"
+                   Options="@(new ChartOptions { PaddingRight = 62 })" />
+            """,
+        "Tornado" => """
+            <Chart Type="ChartType.Tornado" AriaLabel="Sensitivity to input changes"
+                   Series="@(new[] { new ChartSeries("Capacity", new double[] { 82, 127 }), new ChartSeries("Demand", new double[] { 61, 134 }), new ChartSeries("Delay", new double[] { 92, 119 }), new ChartSeries("Retries", new double[] { 96, 108 }), new ChartSeries("Batch size", new double[] { 99, 104 }) })"
+                   Options="@(new ChartOptions { TornadoBaseline = 100 })" />
+            """,
+        "RangeArea" => """
+            <Chart Type="ChartType.RangeArea" AriaLabel="Forecast uncertainty" Labels="@(new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" })"
+                   Series="@(new[] { new ChartSeries("Median", new double[] { 15, 22, 18, 32, 38, 34, 49 }) { Intervals = [new(10, 20), new(15, 29), new(12, 27), new(22, 44), new(29, 50), new(21, 48), new(33, 65)] } })"
+                   Options="@(new ChartOptions { Palette = ["#2563eb"], Curve = ChartCurve.Linear, References = [new(45, "Target", Color: "#d97706"), new(10, "Normal", 25, "#0d9488")] })" />
+            """,
+        "Linked" => """
+            <Chart @ref="_first" Link="_link" XValues="_times" Series="_latency" Options="_options" AriaLabel="Latency in milliseconds" />
+            <Chart Link="_link" XValues="_times" Series="_jobs" Options="_steps" AriaLabel="Active jobs" />
+            <Button OnClick="Reset">Reset zoom</Button>
+
+            @code {
+                private Chart? _first;
+                private readonly ChartLink _link = new();
+                private void Reset() => _first?.ResetZoom();
+                private static readonly double[] _times = [1767225600000, 1767225660000, 1767225780000, 1767225840000, 1767225900000, 1767226020000];
+                private static string Time(double x) => DateTimeOffset.FromUnixTimeMilliseconds((long)x).ToString("HH:mm");
+                private static readonly ChartOptions _options = new() { LogarithmicY = true, PaddingRight = 48, XValueFormatter = Time, EnableRangeSelection = true, ZoomOnRangeSelection = true, Curve = ChartCurve.Linear };
+                private static readonly ChartOptions _steps = new() { Curve = ChartCurve.Step, PaddingRight = 48, XValueFormatter = Time, EnableRangeSelection = true, ZoomOnRangeSelection = true };
+                private static readonly ChartSeries[] _latency = [new("Latency (ms)", new double[] { 2, 8, 95, 240, 36, 4 }) { Color = "#2563eb", Intervals = [new(1, 4), new(5, 12), new(50, 160), new(180, 400), new(16, 60), new(2, 7)] }];
+                private static readonly ChartSeries[] _jobs = [new("Jobs", new double[] { 3, 8, 15, 18, 10, 2 }) { Color = "#0d9488" }];
+            }
+            """,
+        _ => ""
+    };
+}

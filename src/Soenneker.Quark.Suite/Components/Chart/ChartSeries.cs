@@ -9,6 +9,10 @@ public sealed class ChartSeries
     /// <summary>Creates a named scatter or bubble series with independent horizontal coordinates.</summary>
     public static ChartSeries FromPoints(string name, IReadOnlyList<ChartPoint> points) => new(name, Array.Empty<double>()) { Points = points };
 
+    /// <summary>Absolute bounds aligned to Values. RangeArea fills the envelope, line and bar charts draw error bars.
+    /// RangeBar and Tornado use one series per row with two values for its endpoints.</summary>
+    public IReadOnlyList<ChartInterval?> Intervals { get; init; } = [];
+
     public IReadOnlyList<ChartPoint> Points { get; init; } = [];
 
     public ChartSeries(string name, IReadOnlyList<double?> values)

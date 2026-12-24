@@ -49,6 +49,10 @@ data requires proportional horizontal spacing instead of categorical spacing.
             <Spinner />
         </div>
     }
+    else if (IsAnalytical)
+    {
+        <AnalyticalChart Type="Type" Labels="Labels" Series="Series" Options="Options" AriaLabel="@AriaLabel" />
+    }
     else if (IsSpecialized)
     {
         <SpecializedChart XValues="XValues" IsSeriesHidden="IsSeriesHidden" Type="Type" Labels="Labels" Series="Series" Candles="Candles" Boxes="Boxes" Flows="Flows" Options="Options" Animate="AnimationEnabled" AriaLabel="@AriaLabel" />
@@ -145,6 +149,24 @@ data requires proportional horizontal spacing instead of categorical spacing.
                     }
                     else
                     {
+                        @foreach (var reference in Options.References)
+                        {
+                            var low = Math.Min(reference.Start, reference.End ?? reference.Start);
+                            var high = Math.Max(reference.Start, reference.End ?? reference.Start);
+                            if (!double.IsFinite(low) || !double.IsFinite(high) || high < _minimum || low > _maximum) continue;
+                            var y = ValueY(Math.Min(high, _maximum));
+                            <g data-slot="chart-reference" pointer-events="none" color="@reference.Color">
+                                @if (reference.End.HasValue)
+                                {
+                                    <rect x="@F(PlotLeft)" y="@F(y)" width="@F(PlotWidth)" height="@F(ValueY(Math.Max(low, _minimum)) - y)" fill="currentColor" opacity=".12" />
+                                }
+                                else
+                                {
+                                    <path d="@($"M{F(PlotLeft)} {F(y)}H{F(PlotRight)}")" stroke="currentColor" stroke-dasharray="5 4" />
+                                }
+                                <ChartSvgLabel X="@(PlotRight - 5)" Y="@(Math.Max(PlotTop + 8, y - 9))" Anchor="end" Text="@reference.Label" />
+                            </g>
+                        }
                         @if (Options.ShowGrid)
                         {
                             @for (var tick = 0; tick < TickCount; tick++)
@@ -241,9 +263,13 @@ data requires proportional horizontal spacing instead of categorical spacing.
                                         }
                                     }
                                 }
-                                else if (seriesType == ChartType.Line || seriesType == ChartType.Area)
+                                else if (seriesType == ChartType.Line || seriesType == ChartType.Area || seriesType == ChartType.RangeArea)
                                 {
                                     <g data-chart-motion="@(AnimationEnabled ? "trace" : null)">
+                                        @if (seriesType == ChartType.RangeArea)
+                                        {
+                                            <path d="@IntervalPath(series, true)" fill="@color" fill-opacity=".22" pointer-events="none" data-slot="chart-range-area" />
+                                        }
                                         @if (seriesType == ChartType.Area)
                                         {
                                             <path d="@AreaPath(currentSeries)" fill="@SeriesFill(currentSeries)" fill-opacity="@F(series.FillOpacity * 0.36)" class="quark-chart-mark" data-slot="chart-area" pointer-events="@(Options.EnableRangeSelection ? "none" : null)"/>
@@ -281,6 +307,10 @@ data requires proportional horizontal spacing instead of categorical spacing.
                                         }
                                     </g>
                                 }
+                                @if (series.Intervals.Count > 0 && seriesType != ChartType.RangeArea)
+                                {
+                                    <path d="@IntervalPath(series, false, seriesType == ChartType.Bar ? barPosition - 1 : -1)" stroke="@color" stroke-width="2" fill="none" pointer-events="none" data-slot="chart-error-bars" />
+                                }
                             }
                         }
 
@@ -309,7 +339,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
                         var activeSeries = Series[seriesIndex];
                         var activeType = activeSeries.Type ?? Type;
                         var activeValue = ValueAt(activeSeries, _hoveredIndex.Value);
-                        if (!IsSeriesHidden(seriesIndex) && (_hoveredSeries is null || _hoveredSeries == seriesIndex) && activeValue is not null && (activeType == ChartType.Line || activeType == ChartType.Area))
+                        if (!IsSeriesHidden(seriesIndex) && (_hoveredSeries is null || _hoveredSeries == seriesIndex) && activeValue is not null && (activeType == ChartType.Line || activeType == ChartType.Area || activeType == ChartType.RangeArea))
                         {
                             <circle cx="@F(CategoryCenter(_hoveredIndex.Value))" cy="@F(ValueY(activeValue.Value))" r="@F(Options.ActivePointRadius)" fill="@Options.PointFill" stroke="@SeriesColor(seriesIndex)" stroke-width="2" vector-effect="non-scaling-stroke" class="quark-chart-point-active pointer-events-none" data-active="true"/>
                         }
@@ -450,7 +480,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     private int _hitAreaMode = -1;
     private double _hitAreaTop, _hitAreaHeight;
     private double[] _hitAreaCoordinates = [];
-    private bool RealtimeScrollingEnabled => Options.EnableRealtimeScrolling && !IsRadial && _useContinuousX &&
+    private bool RealtimeScrollingEnabled => Options.EnableRealtimeScrolling && !Options.LogarithmicX && !Options.LogarithmicY && !IsRadial && _useContinuousX &&
         _allLineOrAreaSeries;
     private bool ClipPlot => Options.ClipPlot || RealtimeScrollingEnabled || IsZoomed;
     private int? _zoomStartIndex;
@@ -484,6 +514,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     /// <summary>Restores the full X domain and clears the selected range without changing data or the pause state.</summary>
     public void ResetZoom()
     {
+        _boundLink?.Zoom(this, null, null);
         _zoomStartIndex = null;
         _zoomEndIndex = null;
         ClearRangeSelection();
@@ -532,6 +563,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     {
         if (!_scrollDisposed.TrySetTrue())
             return;
+        BindLink(null);
         try
         {
             await _scrollWork;
@@ -745,7 +777,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     [Parameter] public IReadOnlyList<ChartFlow> Flows { get; set; } = [];
 
     private bool HasSeriesLegend => !IsSpecialized || Type == ChartType.Bubble || Type == ChartType.Scatter || Type == ChartType.Radar;
-    private bool IsSpecialized => Type != ChartType.Line && Type != ChartType.Area && Type != ChartType.Bar && !IsRadial;
+    private bool IsSpecialized => Type != ChartType.Line && Type != ChartType.Area && Type != ChartType.Bar && Type != ChartType.RangeArea && !IsRadial;
     private bool IsRadial => Type == ChartType.Pie || Type == ChartType.Donut;
     private bool HasData => _hasData;
     private int PointCount => _pointCount;
@@ -837,6 +869,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+        BindLink(IsSpecialized || IsRadial ? null : Link);
         if (IsLoading)
         {
             _itemEvents?.Clear();
@@ -928,13 +961,14 @@ data requires proportional horizontal spacing instead of categorical spacing.
                     continue;
 
                 hasValue = true;
-                minimum = Math.Min(minimum, value.Value);
-                maximum = Math.Max(maximum, value.Value);
+                var interval = Bounds(Series[index], point);
+                minimum = Math.Min(minimum, Math.Min(value.Value, interval?.Low ?? value.Value));
+                maximum = Math.Max(maximum, Math.Max(value.Value, interval?.High ?? value.Value));
             }
         }
 
         _stackExceedsRange = false;
-        if (Options.Stacked && hasStackedBars)
+        if (Options.Stacked && hasStackedBars && !Options.LogarithmicY)
         {
             for (var point = 0; point < PointCount; point++)
             {
@@ -965,6 +999,18 @@ data requires proportional horizontal spacing instead of categorical spacing.
 
         _minimum = Options.Minimum ?? (hasValue ? minimum : 0);
         _maximum = Options.Maximum ?? (hasValue ? maximum : 1);
+        if (Options.LogarithmicY && !IsSpecialized && !IsRadial)
+        {
+            if (!hasValue) { _minimum = 1; _maximum = 10; return; }
+            if (minimum <= 0 || _minimum <= 0 || _maximum <= 0 || _minimum > _maximum)
+                throw new ArgumentException("Logarithmic axes require positive data and bounds.");
+            if (_minimum == _maximum)
+            {
+                _minimum = Math.Max(double.Epsilon, _minimum / 10);
+                _maximum = Math.Min(double.MaxValue, _maximum * 10);
+            }
+            return;
+        }
         if (Options.IncludeZero)
         {
             _minimum = Math.Min(0, _minimum);
@@ -1092,6 +1138,8 @@ data requires proportional horizontal spacing instead of categorical spacing.
 
     private void ValidateConfiguration()
     {
+        if (Options.LogarithmicY && Options.Stacked && _hasBarSeries)
+            throw new ArgumentException("Stacked bars require a linear scale.");
         if (Options.EnableRealtimeScrolling && Options.RealtimeScrollDuration <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(Options.RealtimeScrollDuration), "Realtime scroll duration must be positive.");
         if (!double.IsFinite(Options.Width) || Options.Width <= 0)
@@ -1122,6 +1170,14 @@ data requires proportional horizontal spacing instead of categorical spacing.
         }
     }
 
+    private double AxisX(int index)
+    {
+        double x = XValues![index];
+        if (!Options.LogarithmicX || IsSpecialized || IsRadial) return x;
+        if (x <= 0) throw new ArgumentException("Logarithmic X coordinates must be positive.", nameof(XValues));
+        return Math.Log(x);
+    }
+
     private void PrepareXAxis()
     {
         _useContinuousX = XValues is not null && PointCount > 1;
@@ -1132,18 +1188,27 @@ data requires proportional horizontal spacing instead of categorical spacing.
             return;
         }
 
-        _xMinimum = XValues![VisibleStart];
-        _xMaximum = XValues[VisibleEnd];
+        _xMinimum = AxisX(VisibleStart);
+        _xMaximum = AxisX(VisibleEnd);
         if (_hasBarSeries)
         {
-            _xMinimum = Math.Max(double.MinValue, _xMinimum - (XValues[VisibleStart + 1] * .5 - _xMinimum * .5));
-            _xMaximum = Math.Min(double.MaxValue, _xMaximum + (_xMaximum * .5 - XValues[VisibleEnd - 1] * .5));
+            _xMinimum = Math.Max(double.MinValue, _xMinimum - (AxisX(VisibleStart + 1) * .5 - _xMinimum * .5));
+            _xMaximum = Math.Min(double.MaxValue, _xMaximum + (_xMaximum * .5 - AxisX(VisibleEnd - 1) * .5));
         }
     }
 
     private void CalculateTicks()
     {
         var requested = Math.Clamp(Options.YAxisTicks, 2, 100);
+        if (Options.LogarithmicY && !IsSpecialized && !IsRadial)
+        {
+            Array.Resize(ref _tickValues, requested);
+            for (int i = 0; i < requested; i++)
+                _tickValues[i] = Math.Exp(double.Lerp(Math.Log(_maximum), Math.Log(_minimum), (double)i / (requested - 1)));
+            _tickValues[0] = _maximum;
+            _tickValues[^1] = _minimum;
+            return;
+        }
         if (Options.NiceYAxis && Options.Minimum is null && Options.Maximum is null)
         {
             var step = NiceNumber((_maximum - _minimum) / (requested - 1), true);
@@ -1190,7 +1255,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
             var seriesType = Series[seriesIndex].Type ?? Type;
             if (IsSeriesHidden(seriesIndex)) continue;
             if (seriesType == ChartType.Bar) _barSeriesCount++;
-            if (seriesType != ChartType.Line && seriesType != ChartType.Area) continue;
+            if (seriesType != ChartType.Line && seriesType != ChartType.Area && seriesType != ChartType.RangeArea) continue;
             var segments = BuildSegments(Series[seriesIndex], seriesIndex);
             _linePaths[seriesIndex] = BuildLinePath(segments);
             if (seriesType == ChartType.Area)
@@ -1242,7 +1307,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
                 return PlotLeft + (index - VisibleStart) * PlotWidth / Math.Max(1, VisibleCount - 1);
             return PlotLeft + (index - VisibleStart + 0.5) * PlotWidth / Math.Max(1, VisibleCount);
         }
-        return PlotLeft + ChartNumberFormatting.Fraction(XValues![index], _xMinimum, _xMaximum) * PlotWidth;
+        return PlotLeft + ChartNumberFormatting.Fraction(AxisX(index), _xMinimum, _xMaximum) * PlotWidth;
     }
 
     private double CategoryWidthAt(int index)
@@ -1253,7 +1318,9 @@ data requires proportional horizontal spacing instead of categorical spacing.
         return Math.Max(1, right - CategoryStart(index));
     }
 
-    private double ValueY(double value) => PlotBottom - ChartNumberFormatting.Fraction(value, _minimum, _maximum) * PlotHeight;
+    private double ValueY(double value) => PlotBottom - PlotHeight * (Options.LogarithmicY
+        ? ChartNumberFormatting.Fraction(Math.Log(Math.Max(value, double.Epsilon)), Math.Log(_minimum), Math.Log(_maximum))
+        : ChartNumberFormatting.Fraction(value, _minimum, _maximum));
     private double TickValue(int tick) => _tickValues[tick];
     private double TickY(int tick) => ValueY(TickValue(tick));
 
@@ -1266,7 +1333,8 @@ data requires proportional horizontal spacing instead of categorical spacing.
         return (index - VisibleStart) % step == 0;
     }
 
-    private string LabelAt(int index) => index < Labels.Count ? Labels[index] : (index + 1).ToString(System.Globalization.CultureInfo.CurrentCulture);
+    private string LabelAt(int index) => index < Labels.Count ? Labels[index] :
+        XValues is not null && (Options.XValueFormatter is not null || Options.LogarithmicX) ? Options.XValueFormatter?.Invoke(XValues[index]) ?? XValues[index].ToString() : (index + 1).ToString(System.Globalization.CultureInfo.CurrentCulture);
 
     private static double? ValueAt(ChartSeries series, int index)
     {
@@ -1607,7 +1675,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
             offset += value;
         }
 
-        var y1 = ValueY(start);
+        var y1 = ValueY(Options.LogarithmicY && start == 0 ? _minimum : start);
         var y2 = ValueY(start + value);
         return new BarRect(x, Math.Min(y1, y2), width, Math.Max(0.5, Math.Abs(y2 - y1)));
     }
@@ -1684,6 +1752,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     {
         if (_hoveredIndex == index && _hoveredSeries is null)
             return;
+        _boundLink?.Move(this, Coordinate(index));
         _hoveredIndex = index;
         _hoveredSeries = null;
         RebuildTooltipState();
@@ -1693,6 +1762,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
     {
         if (_hoveredIndex == index && _hoveredSeries == (Options.SharedTooltip ? (int?)null : series))
             return;
+        _boundLink?.Move(this, Coordinate(index));
         _hoveredIndex = index;
         _hoveredSeries = Options.SharedTooltip ? null : series;
         RebuildTooltipState();
@@ -1709,6 +1779,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
 
     private void ClearHover()
     {
+        if (_hoveredIndex.HasValue) _boundLink?.Move(this, null);
         _hoveredIndex = null;
         _hoveredSeries = null;
         _tooltipRows.Clear();
@@ -1736,7 +1807,12 @@ data requires proportional horizontal spacing instead of categorical spacing.
 
                 var value = ValueAt(Series[index], hoveredIndex);
                 if (value is not null)
-                    _tooltipRows.Add(new ChartTooltipRow(Series[index].Name, value.Value, SeriesColor(index), index));
+                {
+                    string name = Series[index].Name;
+                    if (Bounds(Series[index], hoveredIndex) is { } bounds)
+                        name += $" ({Options.FormatValue(bounds.Low)} – {Options.FormatValue(bounds.High)})";
+                    _tooltipRows.Add(new ChartTooltipRow(name, value.Value, SeriesColor(index), index));
+                }
             }
         }
 
@@ -1817,6 +1893,7 @@ data requires proportional horizontal spacing instead of categorical spacing.
         var endX = XValues is not null && end < XValues.Count ? XValues[end] : (double?)null;
         if (Options.ZoomOnRangeSelection && start < end)
         {
+            _boundLink?.Zoom(this, startX ?? start, endX ?? end);
             _zoomStartIndex = start;
             _zoomEndIndex = end;
             ClearRangeSelection();

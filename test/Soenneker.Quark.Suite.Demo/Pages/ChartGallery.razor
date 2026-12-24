@@ -15,6 +15,15 @@
 @page "/charts/candlestick"
 @page "/charts/boxplot"
 @page "/charts/waterfall"
+@page "/charts/histogram"
+@page "/charts/rangearea"
+@page "/charts/ecdf"
+@page "/charts/rangebar"
+@page "/charts/violin"
+@page "/charts/contour"
+@page "/charts/parallelcoordinates"
+@page "/charts/tornado"
+@page "/charts/linked"
 @inject NavigationManager Navigation
 @inject Soenneker.Blazor.Utils.Clipboard.Abstract.IClipboardUtil ClipboardUtil
 @implements IDisposable
@@ -22,27 +31,35 @@
 <QuarkSeoHead Title="@SeoTitle" Description="@SeoDescription" />
 <div class="chart-gallery-scope">
 <Div Class="chart-gallery">
-    <Section Class="chart-gallery-hero">
-        <H1>@(IsGalleryRoot ? "Blazor Charts & Graphs" : $"Blazor {Category} Chart Examples")</H1>
-        <Paragraph>A collection of ready-to-use chart components built with Quark Suite.<br /> From basic charts to rich data displays, compose them in your Blazor apps.</Paragraph>
-        <Div Class="chart-gallery-actions">
-            <Anchor Href="#chart-examples">Browse Charts</Anchor>
-            <Anchor Href="components/charts">Documentation</Anchor>
-        </Div>
-    </Section>
-    <Tabs SelectedTab="@Category" OnSelectedTabChanged="SelectCategory" TabsListVariant="TabsListVariant.Line">
-        <Div Class="chart-gallery-tabs">
-            <TabsList aria-label="Chart types">
-                @foreach (var category in Categories)
+    <Div Class="chart-gallery-sidebar" role="navigation" aria-label="Chart types">
+        @foreach (var group in Groups)
+        {
+            <Div Class="chart-gallery-group">
+                <Strong>@group.Name</Strong>
+                @foreach (var item in group.Items)
                 {
-                    <TabsTrigger Value="@category">@category Charts</TabsTrigger>
+                    <Anchor Href="@($"charts/{item.ToLowerInvariant()}")" aria-current="@(Category == item ? "page" : null)">@Title(item)</Anchor>
                 }
-            </TabsList>
+            </Div>
+        }
+    </Div>
+    <Div Class="chart-gallery-main">
+        <Div Class="chart-gallery-picker">
+            <NativeSelect aria-label="Chart type" Value="@Category" ValueChanged="SelectCategory">
+                @foreach (var item in Categories)
+                {
+                    <NativeSelectOption Value="@item">@Title(item)</NativeSelectOption>
+                }
+            </NativeSelect>
         </Div>
-        <TabsContent Value="@Category" @key="Category">
+        <Section Class="chart-gallery-hero">
+            <H1>@(IsGalleryRoot ? "Blazor Charts & Graphs" : Title(Category))</H1>
+            <Anchor Href="components/charts">Chart documentation ↗</Anchor>
+        </Section>
+        <Div @key="Category">
             <Section Id="chart-examples" Class="chart-gallery-examples" aria-labelledby="chart-heading">
                 <Div Class="chart-gallery-toolbar">
-                    <H2 Id="chart-heading"><Icon Name="LucideIcon.ChartArea" Size="Size.Is4" aria-hidden="true" />@Category Chart</H2>
+                    <H2 Id="chart-heading"><Icon Name="LucideIcon.ChartArea" Size="Size.Is4" aria-hidden="true" />@(Category == "Linked" ? "Brush and zoom" : Title(Category) + " Chart")</H2>
                     <Div Class="chart-gallery-code-actions"><Button Type="ButtonType.Button" aria-label="Copy chart code" OnClick="CopyCode" Variant="ButtonVariant.Outline"><Icon Name="LucideIcon.Copy" Size="Size.Is4" aria-hidden="true" /></Button><Button Type="ButtonType.Button" OnClick="() => showCode = !showCode" Variant="ButtonVariant.Outline">@(showCode ? "Hide Code" : "View Code")</Button></Div>
                 </Div>
                 @if (showCode)
@@ -62,6 +79,10 @@
                             <Chart Type="@GetChartType(0)" Labels="@DailyLabels" Series="@DailySeries" Options="@InteractiveOptions" AriaLabel="@($"{Category} chart, daily visitors for the last {RangeDescription}")" />
                         </Div>
                     </Card>
+                }
+                @if (GalleryAnalysis.Example(Category).Length > 0)
+                {
+                    <GalleryAnalysis Category="@Category" />
                 }
                 @if (Category == "Comparison")
                 {
@@ -105,8 +126,8 @@
                     }
                 </Div>
             </Section>
-        </TabsContent>
-    </Tabs>
+        </Div>
+    </Div>
 </Div>
 </div>
 
@@ -137,8 +158,9 @@
             rangeDays = days;
     }
 
-    private void SelectCategory(string category)
+    private void SelectCategory(string? category)
     {
+        if (category is null) return;
         Navigation.NavigateTo($"charts/{category.ToLowerInvariant()}");
     }
 
@@ -150,6 +172,7 @@
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
         // The category routes reuse this component without changing any parameters.
+        showCode = false;
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -166,7 +189,7 @@
     private int rangeDays = 90;
     private bool showCode;
     private string RangeDescription => rangeDays == 90 ? "3 months" : $"{rangeDays} days";
-    private string ExampleCode => GallerySpecializedChart.Example(Category) is { Length: > 0 } sample ? sample + Environment.NewLine + Environment.NewLine + GallerySpecializedChart.Example(Category + "Detail") : Category == "Comparison" ? ComparisonChartExamples.ExampleCode : $"<Chart Type=\"ChartType.{(Category == "Radial" ? "Line" : Category)}\" Labels=\"@labels\" Series=\"@series\" Options=\"@options\" />";
+    private string ExampleCode => GalleryAnalysis.Example(Category) is { Length: > 0 } analysis ? analysis : GallerySpecializedChart.Example(Category) is { Length: > 0 } sample ? sample + Environment.NewLine + Environment.NewLine + GallerySpecializedChart.Example(Category + "Detail") : Category == "Comparison" ? ComparisonChartExamples.ExampleCode : $"<Chart Type=\"ChartType.{(Category == "Radial" ? "Line" : Category)}\" Labels=\"@labels\" Series=\"@series\" Options=\"@options\" />";
     private string[] DailyLabels => Enumerable.Range(90 - rangeDays, rangeDays).Select(day => new DateTime(2026, 4, 1).AddDays(day).ToString("MMM d", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
     private ChartSeries[] DailySeries => [
         new("Desktop", Enumerable.Range(90 - rangeDays, rangeDays).Select(day => (double)(70 + (day * 137 + day * day * 31) % 390)).ToArray())
@@ -175,7 +198,26 @@
         { Color = "#2563eb", StrokeWidth = 1, Gradient = new ChartGradient("#2563eb", "#2563eb") { StartOpacity = .35, EndOpacity = .04 } }
     ];
     private static readonly ChartOptions InteractiveOptions = new() { Width = 1500, Height = 300, PaddingTop = 32, PaddingLeft = 4, PaddingRight = 4, ShowYAxis = false, ShowPoints = false, ShowEndPoints = false, MaximumXAxisLabels = 12, Curve = ChartCurve.Monotone, Legend = ChartLegendPosition.None, Stacked = true };
-    private static readonly string[] Categories = ["Area", "Bar", "Line", "Pie", "Radar", "Radial", "Comparison", "Scatter", "Bubble", "Heatmap", "Treemap", "Sankey", "Funnel", "Candlestick", "BoxPlot", "Waterfall"];
+    private static readonly (string Name, string[] Items)[] Groups =
+    [
+        ("Trends", ["Area", "Bar", "Line", "RangeArea", "Candlestick"]),
+        ("Distributions", ["Histogram", "Ecdf", "BoxPlot", "Violin"]),
+        ("Relationships", ["Scatter", "Bubble", "Heatmap", "Contour", "ParallelCoordinates"]),
+        ("Comparisons", ["Comparison", "Radar", "RangeBar", "Tornado", "Waterfall"]),
+        ("Composition", ["Pie", "Radial", "Treemap", "Sankey", "Funnel"]),
+        ("Interaction", ["Linked"])
+    ];
+    private static readonly string[] Categories = Groups.SelectMany(group => group.Items).ToArray();
+    private static string Title(string item) => item switch
+    {
+        "Ecdf" => "ECDF",
+        "BoxPlot" => "Box plot",
+        "RangeArea" => "Range area",
+        "RangeBar" => "Range bar",
+        "ParallelCoordinates" => "Parallel coordinates",
+        "Linked" => "Linked charts",
+        _ => item
+    };
     private static readonly string[] Labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
     private static readonly string[] Palette = ["#60a5fa", "#2563eb", "#93c5fd", "#1d4ed8", "#bfdbfe", "#2563eb"];
     private string Category => Categories.FirstOrDefault(value => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/').EndsWith("/" + value.ToLowerInvariant(), StringComparison.Ordinal)) ?? "Area";

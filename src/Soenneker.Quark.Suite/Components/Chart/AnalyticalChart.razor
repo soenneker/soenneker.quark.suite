@@ -1,0 +1,48 @@
+@namespace Soenneker.Quark
+
+@if (_marks.Count == 0)
+{
+    <div role="status">@Options.EmptyText</div>
+}
+else
+{
+    @if (Options.Legend == ChartLegendPosition.Top)
+    {
+        @Legend
+    }
+    <svg viewBox="@($"0 0 {F(Options.Width)} {F(Options.Height)}")" class="w-full overflow-visible" role="group" aria-label="@(AriaLabel ?? Type.ToString())" data-slot="chart-analytical">
+        @foreach (var grid in _grid)
+        {
+            <path d="@grid" stroke="currentColor" opacity=".16" fill="none" />
+        }
+        @foreach (var mark in _marks)
+        {
+            <path d="@mark.Path" stroke="@mark.Color" stroke-width="2" fill="@(mark.Fill ? mark.Color : "none")"
+                  fill-opacity=".52" stroke-linejoin="round" tabindex="0" role="img" aria-label="@mark.Label" data-slot="chart-analysis-mark">
+                @if (Options.ShowTooltip)
+                {
+                    <title>@mark.Label</title>
+                }
+            </path>
+        }
+        @foreach (var label in _labels)
+        {
+            <ChartSvgLabel X="label.X" Y="label.Y" Text="@label.Text" Anchor="@label.Anchor" />
+        }
+    </svg>
+    @if (Options.Legend == ChartLegendPosition.Bottom)
+    {
+        @Legend
+    }
+}
+
+@code {
+    private RenderFragment Legend => @<div class="flex flex-wrap items-center justify-center gap-4 text-sm">
+        @foreach (var item in _legend)
+        {
+            <span class="inline-flex items-center gap-2">
+                <span class="inline-block size-2 rounded-sm" style="background:@item.Color"></span>@item.Label
+            </span>
+        }
+    </div>;
+}

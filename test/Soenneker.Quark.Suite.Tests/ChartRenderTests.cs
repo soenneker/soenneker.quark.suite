@@ -18,6 +18,38 @@ public sealed class ChartRenderTests : BunitContext
     private static readonly string[] Labels = ["Jan", "Feb", "Mar"];
 
     [Test]
+    public void Histogram_includes_upper_endpoint_and_skips_missing_samples()
+    {
+        ChartSeries[] samples = [new("Runs", new double?[] { 0, null, 1, 2, 2, double.NaN })];
+        var chart = Render<Chart>(p => p.Add(c => c.Type, ChartType.Histogram).Add(c => c.Series, samples)
+            .Add(c => c.Options, new ChartOptions { HistogramBins = 2 }));
+        var bins = chart.FindAll("[data-slot=chart-analysis-mark]");
+        bins.Should().HaveCount(2);
+        bins[0].GetAttribute("aria-label").Should().EndWith("count 1");
+        bins[1].GetAttribute("aria-label").Should().EndWith("count 3");
+    }
+
+    [Test]
+    public void Logarithmic_axes_space_decades_equally()
+    {
+        double[] values = [1, 10, 100];
+        ChartSeries[] series = [new("Scale", values)];
+        var chart = Render<Chart>(p => p.Add(c => c.Series, series).Add(c => c.XValues, values)
+            .Add(c => c.Options, new ChartOptions { LogarithmicX = true, LogarithmicY = true }));
+        var middle = chart.FindAll(".quark-chart-point")[1];
+        middle.GetAttribute("cx").Should().Be("418");
+        middle.GetAttribute("cy").Should().Be("149");
+    }
+
+    [Test]
+    public void Ecdf_groups_ties_into_single_steps()
+    {
+        ChartSeries[] samples = [new("Runs", new double[] { 3, 1, 1, 2 })];
+        var chart = Render<Chart>(p => p.Add(c => c.Type, ChartType.Ecdf).Add(c => c.Series, samples));
+        chart.Find("[data-slot=chart-analysis-mark]").GetAttribute("d").Should().Be("M54 282H54V154H406V90H758V26H758");
+    }
+
+    [Test]
     public void Mixed_chart_grows_bars_from_zero_and_traces_the_line_with_its_points()
     {
         ChartSeries[] series =
